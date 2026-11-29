@@ -188,3 +188,102 @@
   color: #166534;
   border: 1px solid #bbf7d0;
 }
+
+/* ==========================================================================
+   Import Data Master & Kelola Akun (ditambahkan)
+   ========================================================================== */
+
+/* Tab jenis data: boleh membungkus ke baris berikutnya di layar sempit */
+.import-tabs {
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.jenis-info {
+  font-size: 0.875rem;
+}
+
+.jenis-prasyarat {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background-color: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-md);
+  color: #92400e;
+}
+
+.jenis-kolom {
+  margin-top: 0.75rem;
+}
+
+.jenis-kolom summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--primary);
+  margin-bottom: 0.5rem;
+}
+
+.jenis-kolom code,
+.error-table code {
+  font-size: 0.8125rem;
+  background-color: var(--bg-muted);
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-sm);
+}
+
+/* Panel hasil import */
+.import-result {
+  margin-top: 1.25rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  font-size: 0.875rem;
+}
+
+.import-result-judul {
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.import-result-sukses {
+  background-color: var(--success-bg);
+  border-color: var(--success-border);
+  color: #166534;
+}
+
+.import-result-gagal {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: #991b1b;
+}
+
+.error-table {
+  margin-top: 0.75rem;
+  max-height: 340px;
+  overflow-y: auto;
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-md);
+  color: var(--text-main);
+}
+
+/* Paginasi */
+.pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.pagination-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pagination-buttons .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

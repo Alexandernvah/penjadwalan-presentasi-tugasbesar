@@ -56,4 +56,11 @@ public interface KelasRepository extends JpaRepository<Kelas, Integer> {
         WHERE k.idKelas IN :idKelas
         """)
     List<Kelas> findByIdsWithDetails(@Param("idKelas") Collection<Integer> idKelas);
+
+    @Query("SELECT k FROM Kelas k "
+        + "JOIN FETCH k.mataKuliahBuka mkb "
+        + "JOIN FETCH mkb.matakuliah "
+        + "LEFT JOIN FETCH k.penanggungJawab "
+        + "WHERE mkb.semesterAkademik IN :semesters")
+    List<Kelas> findAllWithMatkulBySemesterIn(@Param("semesters") Collection<String> semesters);
 }

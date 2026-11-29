@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Dashboard Master Data & Manajemen Akun Admin - Tubes Scheduler">
-  <title>Dashboard Admin - Tubes Scheduler</title>
+  <meta name="description" content="Pengelolaan Data Master Perkuliahan Admin - Tubes Scheduler">
+  <title>Pengelolaan Data - Admin Tubes Scheduler</title>
   <link rel="stylesheet" href="../css/main.css">
   <link rel="stylesheet" href="../css/admin.css">
 </head>
@@ -19,97 +19,97 @@
 
       <nav aria-label="Main Navigation">
         <ul class="navbar-nav">
-          <li><a href="dashboard.html" class="nav-link active">Dashboard & Master Data</a></li>
+          <li><a href="dashboard.html" class="nav-link active">Import Data Master</a></li>
+          <li><a href="akun.html" class="nav-link">Kelola Akun</a></li>
         </ul>
       </nav>
 
       <div class="user-profile-menu">
         <div class="user-info">
           <span id="current-user-name" class="user-name">Administrator</span>
-          <span id="current-user-role" class="user-role-label">Super Admin</span>
+          <span id="current-user-role" class="user-role-label">Admin</span>
         </div>
         <button type="button" id="btn-admin-logout" class="btn btn-secondary btn-sm">Keluar</button>
       </div>
     </div>
   </header>
 
-  <!-- Main Container -->
   <main class="container flex-1 mt-4 mb-4">
-    <!-- Page Header -->
     <div class="page-header">
       <div>
-        <h1 class="page-title">Master Data & Manajemen Akun</h1>
-        <p class="page-subtitle">Kelola impor jadwal akademik terpusat dan pantau akun pengguna aktif.</p>
-      </div>
-      <div class="page-actions">
-        <a href="#section-upload" class="btn btn-primary btn-sm">
-          <span>+</span> Impor Data Excel
-        </a>
+        <h1 class="page-title">Import Data Master Perkuliahan</h1>
+        <p class="page-subtitle">Unggah data dosen, mahasiswa, mata kuliah, kelas, jadwal kuliah, dan jadwal ujian dari berkas Excel.</p>
       </div>
     </div>
 
-    <!-- System Notification Alert Placeholder -->
-    <div id="admin-notification-alert" class="alert alert-info hidden" role="alert">
-      <span class="alert-icon" aria-hidden="true">ℹ️</span>
-      <div class="flex-1" id="admin-notification-message">
-        Sistem siap mengimpor data jadwal perkuliahan semester ganjil/genap.
+    <!-- Notifikasi umum (gagal memuat data, dsb.) -->
+    <div id="admin-notification-alert" class="alert alert-info hidden" role="alert"></div>
+
+    <!-- Ringkasan data tersimpan -->
+    <section class="admin-stats-grid" aria-label="Ringkasan Data">
+      <article class="stat-card">
+        <div class="stat-icon-wrapper stat-icon-blue" aria-hidden="true">👨‍🏫</div>
+        <div><div id="stat-total-dosen" class="stat-value">–</div><div class="stat-label">Dosen</div></div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-icon-wrapper stat-icon-emerald" aria-hidden="true">🎓</div>
+        <div><div id="stat-total-mahasiswa" class="stat-value">–</div><div class="stat-label">Mahasiswa</div></div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-icon-wrapper stat-icon-amber" aria-hidden="true">📚</div>
+        <div><div id="stat-total-matkul" class="stat-value">–</div><div class="stat-label">Mata Kuliah</div></div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-icon-wrapper stat-icon-purple" aria-hidden="true">🏫</div>
+        <div><div id="stat-total-kelas" class="stat-value">–</div><div class="stat-label">Kelas Dibuka</div></div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-icon-wrapper stat-icon-blue" aria-hidden="true">🗓️</div>
+        <div><div id="stat-total-kuliah" class="stat-value">–</div><div class="stat-label">Sesi Jadwal Kuliah</div></div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-icon-wrapper stat-icon-emerald" aria-hidden="true">📝</div>
+        <div><div id="stat-total-ujian" class="stat-value">–</div><div class="stat-label">Jadwal Ujian</div></div>
+      </article>
+    </section>
+
+    <!-- Pilih jenis data -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Jenis Data</h2>
+          <p class="card-subtitle">Satu berkas Excel untuk satu jenis data. Ikuti urutan dari kiri ke kanan bila basis data masih kosong.</p>
+        </div>
       </div>
-      <button type="button" class="alert-close" id="btn-close-notification" aria-label="Tutup notifikasi">&times;</button>
-    </div>
+      <div id="jenis-tabs" class="tabs-nav import-tabs" role="tablist" aria-label="Jenis data import"></div>
+      <div id="jenis-info" class="jenis-info"></div>
+    </section>
 
-    <!-- Metrics Overview -->
-    <section class="admin-stats-grid" aria-label="Statistik Sistem">
-      <article class="stat-card">
-        <div class="stat-icon-wrapper stat-icon-blue">👨‍🏫</div>
-        <div>
-          <div id="stat-total-dosen" class="stat-value">0</div>
-          <div class="stat-label">Total Dosen</div>
-        </div>
-      </article>
-
-      <article class="stat-card">
-        <div class="stat-icon-wrapper stat-icon-emerald">🎓</div>
-        <div>
-          <div id="stat-total-mahasiswa" class="stat-value">0</div>
-          <div class="stat-label">Total Mahasiswa</div>
-        </div>
-      </article>
-
-      <article class="stat-card">
-        <div class="stat-icon-wrapper stat-icon-amber">📚</div>
-        <div>
-          <div id="stat-total-kelas" class="stat-value">0</div>
-          <div class="stat-label">Kelas Kuliah</div>
-        </div>
-      </article>
-    <!-- Master Data Upload Section -->
+    <!-- Import -->
     <section id="section-upload" class="card">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Unggah Berkas Master Data (.xlsx)</h2>
-          <p class="card-subtitle">
-            Format multi-sheet: Dosen, Mahasiswa, Kelas Kuliah, Jadwal Ujian, Ruangan.
-          </p>
+          <h2 id="upload-title" class="card-title">Unggah Berkas Excel (.xlsx)</h2>
+          <p class="card-subtitle">Format kolom harus sama persis dengan template. Maksimal 25 MB.</p>
         </div>
-        <a href="#" id="link-download-template" class="btn btn-secondary btn-sm">Unduh Template Excel</a>
+        <button type="button" id="btn-download-template" class="btn btn-secondary btn-sm">Unduh Template Excel</button>
       </div>
 
-      <form id="excel-upload-form" enctype="multipart/form-data">
+      <form id="excel-upload-form" novalidate>
         <div class="dropzone-container" id="excel-dropzone">
-          <input 
-            type="file" 
-            id="excel-file-input" 
-            name="file" 
-            class="dropzone-file-input" 
-            accept=".xlsx, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            required
+          <input
+            type="file"
+            id="excel-file-input"
+            name="file"
+            class="dropzone-file-input"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            aria-label="Pilih berkas Excel"
           >
           <div class="dropzone-icon" aria-hidden="true">📥</div>
-          <p class="dropzone-title">Seret & letakkan berkas Excel master (.xlsx) ke sini</p>
-          <p class="dropzone-hint">atau klik area ini untuk memilih berkas dari komputer (Maks. 25MB)</p>
+          <p class="dropzone-title">Seret &amp; letakkan berkas Excel (.xlsx) ke sini</p>
+          <p class="dropzone-hint">atau klik area ini untuk memilih berkas dari komputer</p>
         </div>
 
-        <!-- Selected File Preview -->
         <div id="file-preview-card" class="selected-file-preview hidden">
           <div class="file-info">
             <span aria-hidden="true">📄</span>
@@ -122,80 +122,49 @@
         </div>
 
         <div class="card-footer">
-          <button type="submit" id="btn-submit-upload" class="btn btn-primary" disabled>
-            Proses & Simpan Master Data
-          </button>
+          <button type="submit" id="btn-submit-upload" class="btn btn-primary" disabled>Proses &amp; Simpan Data</button>
         </div>
       </form>
+
+      <!-- Hasil import: sukses atau daftar kesalahan -->
+      <div id="import-result" class="import-result hidden" role="status" aria-live="polite"></div>
     </section>
 
-    <!-- User Account Status Management Table -->
+    <!-- Data tersimpan -->
     <section class="card">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Daftar Akun Pengguna</h2>
-          <p class="card-subtitle">Status aktivasi dan hak akses kredensial pengguna terdaftar.</p>
+          <h2 id="data-title" class="card-title">Data Tersimpan</h2>
+          <p class="card-subtitle">Daftar data master yang sudah tersimpan di basis data.</p>
         </div>
       </div>
 
-      <!-- Table Toolbar -->
       <div class="table-toolbar">
         <div class="search-input-group">
           <span class="search-icon-placeholder" aria-hidden="true">🔍</span>
-          <input 
-            type="text" 
-            id="user-search-input" 
-            class="form-control" 
-            placeholder="Cari nama, NIDN/NPM, email..."
-          >
+          <input type="text" id="data-search-input" class="form-control" placeholder="Cari data..." aria-label="Cari data">
         </div>
-
-        <div class="d-flex align-center gap-2">
-          <label for="filter-role-select" class="form-label mb-2">Peran:</label>
-          <select id="filter-role-select" class="form-control">
-            <option value="ALL">Semua Peran</option>
-            <option value="ROLE_DOSEN">Dosen</option>
-            <option value="ROLE_MAHASISWA">Mahasiswa</option>
-            <option value="ROLE_ADMIN">Admin</option>
-          </select>
+        <div id="data-filter-semester" class="d-flex align-center gap-2 hidden">
+          <label for="data-semester-select" class="form-label mb-2">Semester:</label>
+          <select id="data-semester-select" class="form-control"></select>
         </div>
       </div>
 
-      <!-- User Accounts Table -->
       <div class="table-responsive">
-        <table class="table" id="table-user-accounts">
-          <thead>
-            <tr>
-              <th scope="col">ID</th>
-              <th scope="col">Identitas (NIDN/NPM)</th>
-              <th scope="col">Nama Lengkap</th>
-              <th scope="col">Email</th>
-              <th scope="col">Peran</th>
-              <th scope="col">Status Akun</th>
-              <th scope="col" class="text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody id="tbody-user-accounts">
-            <tr>
-              <td colspan="7" class="text-center text-muted">Memuat data pengguna...</td>
-            </tr>
+        <table class="table">
+          <thead><tr id="data-thead-row"></tr></thead>
+          <tbody id="data-tbody">
+            <tr><td class="text-center text-muted">Memuat data...</td></tr>
           </tbody>
         </table>
       </div>
+      <div id="data-pagination" class="pagination-bar"></div>
     </section>
   </main>
 
   <script src="../js/api.js"></script>
   <script src="../js/auth-guard.js"></script>
+  <script src="../js/admin-common.js"></script>
+  <script src="../js/admin-dashboard.js"></script>
 </body>
 </html>
-
-
-      <article class="stat-card">
-        <div class="stat-icon-wrapper stat-icon-purple">🏢</div>
-        <div>
-          <div id="stat-total-ruangan" class="stat-value">0</div>
-          <div class="stat-label">Ruangan Terdaftar</div>
-        </div>
-      </article>
-    </section>

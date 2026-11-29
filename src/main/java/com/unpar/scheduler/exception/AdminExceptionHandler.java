@@ -1,0 +1,52 @@
+package com.unpar.scheduler.exception;
+
+import com.unpar.scheduler.controller.AdminAkunController;
+import com.unpar.scheduler.controller.AdminImportController;
+import com.unpar.scheduler.controller.AdminMasterDataController;
+import com.unpar.scheduler.dto.admin.ApiErrorDTO;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+
+import java.util.List;
+
+/**
+ * Penerjemah exception fitur admin menjadi respons JSON {@link ApiErrorDTO}.
+ * Dibatasi hanya untuk controller admin, sehingga perilaku controller fitur lain (dosen/mahasiswa/auth) tidak berubah.
+ */
+@RestControllerAdvice(assignableTypes = {
+    AdminImportController.class,
+    AdminMasterDataController.class,
+    AdminAkunController.class
+})
+public class AdminExceptionHandler {
+
+    @ExceptionHandler(ImportException.class)
+    public ResponseEntity<ApiErrorDTO> handleImport(ImportException ex) {
+        HttpStatus status = ex.getKode() == ImportException.Kode.DATA_TIDAK_VALID
+            ? HttpStatus.UNPROCESSABLE_ENTITY
+            : HttpStatus.BAD_REQUEST;
+        return ResponseEntity.status(status).body(
+            new ApiErrorDTO(ex.getKode().name(), ex.getMessage(), ex.getTotalError(), ex.getErrors())
+        );
+    }
+
+    @ExceptionHandler(AdminException.class)
+    public ResponseEntity<ApiErrorDTO> handleAdmin(AdminException ex) {
+        return ResponseEntity.status(ex.getStatus()).body(
+            new ApiErrorDTO(ex.getStatus().name(), ex.getMessage(), 0, List.of())
+        );
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiErrorDTO> handleMissingFile(MissingServletRequestPartException ex) {
+        return ResponseEntity.badRequest().body(new ApiErrorDTO(
+            ImportException.Kode.FORMAT_FILE.name(),
+            "File belum dipilih. Pilih file Excel (.xlsx) terlebih dahulu.",
+            1,
+            List.of()
+        ));
+    }
+}

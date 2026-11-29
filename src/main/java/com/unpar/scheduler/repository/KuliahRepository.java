@@ -80,4 +80,7 @@ public interface KuliahRepository extends JpaRepository<Kuliah, Integer> {
         WHERE k.idKelas IN :kelasIds
         """)
     List<Kuliah> findByKelasIdsWithDetails(@Param("kelasIds") Collection<Integer> kelasIds);
+
+    @Query("SELECT ku FROM Kuliah ku JOIN FETCH ku.dosenPengajar WHERE ku.kelas.idKelas IN :idKelas")
+    List<Kuliah> findAllByIdKelasIn(@Param("idKelas") Collection<Integer> idKelas);
 }
