@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
+import java.util.Collection;
+import java.util.List;
 
 @Repository
 public interface MahasiswaRepository extends JpaRepository<Mahasiswa, String> {
@@ -23,4 +25,10 @@ public interface MahasiswaRepository extends JpaRepository<Mahasiswa, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM Mahasiswa m WHERE m.npm = :npm")
     Optional<Mahasiswa> findByNpmForUpdate(@Param("npm") String npm);
+
+    @Query("SELECT m FROM Mahasiswa m JOIN FETCH m.akun WHERE m.npm IN :npm")
+    List<Mahasiswa> findAllWithAkunByNpmIn(@Param("npm") Collection<String> npm);
+
+    @Query("SELECT m FROM Mahasiswa m JOIN FETCH m.akun WHERE TRIM(m.npm) = :npm")
+    Optional<Mahasiswa> findByIdWithAkun(@Param("npm") String npm);
 }

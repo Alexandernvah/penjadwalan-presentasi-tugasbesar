@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface KuliahRepository extends JpaRepository<Kuliah, Integer> {
@@ -80,4 +81,47 @@ public interface KuliahRepository extends JpaRepository<Kuliah, Integer> {
         WHERE k.idKelas IN :kelasIds
         """)
     List<Kuliah> findByKelasIdsWithDetails(@Param("kelasIds") Collection<Integer> kelasIds);
+
+    @Query("SELECT ku FROM Kuliah ku JOIN FETCH ku.dosenPengajar WHERE ku.kelas.idKelas IN :idKelas")
+    List<Kuliah> findAllByIdKelasIn(@Param("idKelas") Collection<Integer> idKelas);
+
+    @Query("SELECT COUNT(ku) FROM Kuliah ku WHERE TRIM(ku.kelas.mataKuliahBuka.semesterAkademik) = :semester")
+    long countBySemester(@Param("semester") String semester);
+
+    @Query("""
+        SELECT ku FROM Kuliah ku
+        JOIN FETCH ku.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        JOIN FETCH ku.dosenPengajar d
+        WHERE ku.idKuliah = :idKuliah
+        """)
+    Optional<Kuliah> findByIdWithDetails(@Param("idKuliah") Integer idKuliah);
+
+    @Query("""
+        SELECT ku FROM Kuliah ku
+        JOIN FETCH ku.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        JOIN FETCH ku.dosenPengajar d
+        WHERE TRIM(mkb.semesterAkademik) = :semester
+          AND ku.hari = :hari
+        ORDER BY ku.jamMulai ASC, ku.idKuliah ASC
+        """)
+    List<Kuliah> findBySemesterAndHariWithDetails(@Param("semester") String semester, @Param("hari") Short hari);
+
+    @Query("""
+        SELECT ku FROM Kuliah ku
+        JOIN FETCH ku.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        JOIN FETCH ku.dosenPengajar d
+        WHERE TRIM(mkb.semesterAkademik) = :semester
+        ORDER BY ku.hari ASC, ku.jamMulai ASC, ku.idKuliah ASC
+        """)
+    List<Kuliah> findBySemesterWithDetails(@Param("semester") String semester);
+
+    boolean existsByDosenPengajar_NomorIndukDosen(String nomorIndukDosen);
+
+    void deleteByKelas_IdKelas(Integer idKelas);
 }

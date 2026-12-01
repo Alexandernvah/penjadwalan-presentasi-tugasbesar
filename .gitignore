@@ -7,3 +7,12 @@ target/
 .idea/
 *.iml
 .vscode/
+
+# OS, arsip, dan folder output sementara
+.DS_Store
+*.tar.gz
+*.zip
+Claude outputs/
+out/
+tmp/
+temp/

@@ -19,4 +19,6 @@ public interface KelompokRepository extends JpaRepository<Kelompok, Integer> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT k FROM Kelompok k JOIN FETCH k.kelas WHERE k.idKelompok = :idKelompok")
     Optional<Kelompok> findByIdForUpdate(@Param("idKelompok") Integer idKelompok);
+
+    boolean existsByKelas_IdKelas(Integer idKelas);
 }

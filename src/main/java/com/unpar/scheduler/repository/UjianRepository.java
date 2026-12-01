@@ -70,4 +70,12 @@ public interface UjianRepository extends JpaRepository<Ujian, Integer> {
         @Param("endDate") LocalDate endDate,
         @Param("matkulBukaIds") Collection<Integer> matkulBukaIds
     );
+
+    @Query("SELECT u FROM Ujian u JOIN FETCH u.mataKuliahBuka WHERE u.mataKuliahBuka.idMatkulBuka IN :ids")
+    List<Ujian> findAllByIdMatkulBukaIn(@Param("ids") Collection<Integer> ids);
+
+    @Query("SELECT COUNT(u) FROM Ujian u WHERE TRIM(u.mataKuliahBuka.semesterAkademik) = :semester")
+    long countBySemester(@Param("semester") String semester);
+
+    boolean existsByMataKuliahBuka_IdMatkulBuka(Integer idMatkulBuka);
 }

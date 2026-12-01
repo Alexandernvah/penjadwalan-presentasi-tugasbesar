@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Lihat Jadwal Kuliah dan Ujian Admin - Sistem Penjadwalan Presentasi Tugas Besar UNPAR">
+  <title>Lihat Jadwal - Informatika UNPAR</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/dosen.css">
+  <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body data-required-role="ADMIN">
+  <main class="dosen-content" id="main-content">
+    <div class="adm-page-header">
+      <h1 class="adm-page-title">Lihat Jadwal</h1>
+
+      <div class="adm-header-controls">
+        <label for="filter-semester" class="adm-header-control-label">Semester</label>
+        <select id="filter-semester" class="adm-select adm-semester-select"></select>
+      </div>
+    </div>
+
+    <div id="page-banner" class="adm-banner"></div>
+
+    <div class="adm-tabs" role="tablist" aria-label="Jenis Jadwal">
+      <button type="button" class="adm-tab-btn active" role="tab" id="tab-btn-kuliah" data-tab="kuliah" aria-selected="true">
+        Jadwal Kuliah Reguler
+      </button>
+      <button type="button" class="adm-tab-btn" role="tab" id="tab-btn-ujian" data-tab="ujian" aria-selected="false">
+        Jadwal Ujian (UTS / UAS)
+      </button>
+    </div>
+
+    <div id="ujian-subtabs" class="adm-tabs adm-subtabs hidden" role="tablist" aria-label="Jenis Ujian">
+      <button type="button" class="adm-tab-btn active" role="tab" id="subtab-btn-uts" data-jenis="UTS" aria-selected="true">
+        UTS
+      </button>
+      <button type="button" class="adm-tab-btn" role="tab" id="subtab-btn-uas" data-jenis="UAS" aria-selected="false">
+        UAS
+      </button>
+    </div>
+
+    <section class="adm-card" aria-live="polite">
+      <div id="kuliah-header" class="adm-schedule-header">
+        <h2 id="room-header-title" class="adm-room-title">Jadwal Kuliah Mingguan</h2>
+        <div class="adm-cal-legend" aria-label="Legenda tipe pertemuan">
+          <span class="adm-legend-item"><span class="adm-legend-dot adm-legend-dot-kuliah"></span>Kuliah</span>
+          <span class="adm-legend-item"><span class="adm-legend-dot adm-legend-dot-responsi"></span>Responsi</span>
+          <span class="adm-legend-item"><span class="adm-legend-dot adm-legend-dot-praktikum"></span>Praktikum</span>
+        </div>
+      </div>
+
+      <div id="ujian-header" class="adm-schedule-header hidden">
+        <h2 id="ujian-header-title" class="adm-room-title">Jadwal UTS</h2>
+      </div>
+
+      <div id="schedule-content">
+        <p class="adm-loading">Memuat jadwal...</p>
+      </div>
+
+      <div id="ujian-table-section" class="hidden">
+        <div class="adm-table-wrap">
+          <table class="adm-table adm-exam-grid-table" id="ujian-table">
+            <thead>
+              <tr>
+                <th scope="col">Hari &amp; Tanggal</th>
+                <th scope="col">Jam</th>
+                <th scope="col">Mata Kuliah</th>
+                <th scope="col">Ruangan</th>
+                <th scope="col">Dosen Pengawas</th>
+              </tr>
+            </thead>
+            <tbody id="ujian-tbody"></tbody>
+          </table>
+        </div>
+        <div id="ujian-pagination" class="adm-pagination"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth-guard.js"></script>
+  <script src="../js/admin-common.js"></script>
+  <script src="../js/admin-lihat-jadwal.js"></script>
+</body>
+</html>
