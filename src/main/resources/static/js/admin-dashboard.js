@@ -7,7 +7,6 @@
 
   const URL_DATA_JADWAL = '/admin/data-jadwal.html';
   const URL_LIHAT_JADWAL = '/admin/lihat-jadwal.html';
-  const BULLET = ' \u2022 ';
 
   const STATUS = {
     BELUM_DIINPUT: {
@@ -41,36 +40,19 @@
     return link;
   }
 
-  function countPills(summary) {
-    const list = el('div', 'adm-count-list');
-    [
-      ['Kelas Dibuka', summary.kelasSemesterAktif],
-      ['Jadwal Kuliah', summary.kuliahSemesterAktif],
-      ['Jadwal Ujian', summary.ujianSemesterAktif]
-    ].forEach(function (entry) {
-      const count = Number(entry[1] || 0);
-      const pill = el('span', 'adm-count-pill' + (count === 0 ? ' adm-count-pill-missing' : ''),
-        entry[0] + ' (' + portal.formatAngka(count) + ')');
-      list.appendChild(pill);
-    });
-    return list;
-  }
-
-  function buildStatusContent(key, summary) {
+  function buildStatusContent(key) {
     if (key === 'SEBAGIAN') {
       return {
         heading: 'Data jadwal semester baru terisi sebagian.',
-        detail: countPills(summary),
+        detail: el('p', 'adm-status-text',
+          'Lengkapi data mata kuliah buka, jadwal kuliah reguler, dan jadwal ujian untuk semester ini.'),
         cta: ctaLink('Lengkapi Data & Jadwal', URL_DATA_JADWAL, 'adm-btn-cta', false)
       };
     }
     if (key === 'LENGKAP') {
-      const breakdown = portal.formatAngka(summary.kelasSemesterAktif) + ' Kelas' + BULLET
-        + portal.formatAngka(summary.kuliahSemesterAktif) + ' Sesi Kuliah' + BULLET
-        + portal.formatAngka(summary.ujianSemesterAktif) + ' Jadwal Ujian';
       return {
-        heading: 'Seluruh komponen jadwal semester aktif telah tersedia.',
-        detail: el('p', 'adm-status-text', breakdown),
+        heading: 'Seluruh data jadwal semester telah disimpan.',
+        detail: null,
         cta: ctaLink('Lihat Jadwal Semester', URL_LIHAT_JADWAL, 'adm-btn-outline', true)
       };
     }
@@ -85,7 +67,7 @@
   function renderStatus(summary) {
     const key = STATUS[summary.statusJadwalSemester] ? summary.statusJadwalSemester : 'BELUM_DIINPUT';
     const config = STATUS[key];
-    const content = buildStatusContent(key, summary);
+    const content = buildStatusContent(key);
 
     statusPill.className = 'adm-status-pill ' + config.pillClass;
     statusPill.textContent = config.pill;
@@ -95,7 +77,9 @@
     iconHolder.appendChild(portal.icon(config.icon));
 
     const panel = el('div', 'adm-status-panel ' + config.panelClass);
-    panel.append(iconHolder, el('h3', 'adm-status-heading', content.heading), content.detail, content.cta);
+    panel.append(iconHolder, el('h3', 'adm-status-heading', content.heading));
+    if (content.detail) panel.appendChild(content.detail);
+    panel.appendChild(content.cta);
     portal.clear(statusBody);
     statusBody.appendChild(panel);
   }
