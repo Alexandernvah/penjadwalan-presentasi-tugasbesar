@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Data Mata Kuliah & Jadwal Admin - Sistem Penjadwalan Presentasi Tugas Besar UNPAR">
+  <title>Data Mata Kuliah &amp; Jadwal - Informatika UNPAR</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/dosen.css">
+  <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body data-required-role="ADMIN">
+  <main class="dosen-content" id="main-content">
+    <div class="adm-page-header">
+      <div class="adm-page-title-group">
+        <h1 class="adm-page-title">Data Mata Kuliah &amp; Jadwal</h1>
+        <span class="adm-semester-badge" id="admin-semester-badge" aria-live="polite">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span id="admin-semester-label">Memuat semester...</span>
+        </span>
+      </div>
+
+      <div class="adm-header-controls">
+        <label for="filter-semester" class="adm-header-control-label">Filter Semester</label>
+        <select id="filter-semester" class="adm-select adm-semester-select">
+          <option value="">Semua Semester</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="page-banner" class="adm-banner"></div>
+
+    <div class="adm-tabs" role="tablist" aria-label="Tahapan Input Data Mata Kuliah dan Jadwal">
+      <button type="button" class="adm-tab-btn active" role="tab" id="tab-btn-kelas" data-tab="kelas" aria-selected="true">
+        1. Mata Kuliah Buka &amp; Kelas
+      </button>
+      <button type="button" class="adm-tab-btn" role="tab" id="tab-btn-jadwal-kuliah" data-tab="jadwal-kuliah" aria-selected="false">
+        2. Jadwal Kuliah Reguler
+      </button>
+      <button type="button" class="adm-tab-btn" role="tab" id="tab-btn-jadwal-ujian" data-tab="jadwal-ujian" aria-selected="false">
+        3. Jadwal Ujian (UTS / UAS)
+      </button>
+    </div>
+
+    <section class="adm-card" aria-labelledby="import-tab-title">
+      <div class="adm-card-header">
+        <div class="adm-card-heading">
+          <h2 class="adm-card-title" id="import-tab-title">Import Data Excel (.xlsx)</h2>
+          <p class="adm-card-subtitle" id="import-tab-desc">Memuat petunjuk import...</p>
+        </div>
+        <div class="adm-card-actions">
+          <button type="button" id="btn-download-template" class="adm-btn adm-btn-outline adm-btn-sm">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Unduh Template (.xlsx)</span>
+          </button>
+          <button type="button" id="btn-toggle-spec" class="adm-btn adm-btn-neutral adm-btn-sm" aria-expanded="false" aria-controls="kolom-spec-panel">
+            Lihat Format Kolom
+          </button>
+        </div>
+      </div>
+
+      <div class="adm-prereq-box" id="import-prereq-box">
+        <span class="adm-prereq-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+        </span>
+        <div>
+          <strong>Prasyarat:</strong> <span id="import-prereq-text">-</span>
+        </div>
+      </div>
+
+      <div id="kolom-spec-panel" class="adm-spec-wrap hidden">
+        <div class="table-responsive">
+          <table class="adm-table">
+            <thead>
+              <tr>
+                <th scope="col">Nama Kolom</th>
+                <th scope="col">Status Wajib</th>
+                <th scope="col">Contoh</th>
+                <th scope="col">Keterangan</th>
+              </tr>
+            </thead>
+            <tbody id="kolom-spec-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <form id="excel-upload-form" novalidate>
+        <div class="adm-dropzone" id="excel-dropzone">
+          <input
+            type="file"
+            id="excel-file-input"
+            name="file"
+            class="adm-dropzone-input"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            aria-label="Pilih berkas Excel (.xlsx)"
+          >
+          <span class="adm-dropzone-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </span>
+          <p class="adm-dropzone-title">Seret dan letakkan berkas Excel (.xlsx) di sini</p>
+          <p class="adm-dropzone-hint">atau klik area ini untuk memilih berkas dari perangkat (maksimal 25 MB)</p>
+        </div>
+
+        <div id="file-preview" class="adm-file-chip hidden">
+          <div class="adm-file-chip-info">
+            <span class="adm-file-chip-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+              </svg>
+            </span>
+            <div class="flex-1">
+              <div id="file-name" class="adm-file-chip-name">-</div>
+              <div id="file-size" class="adm-file-chip-size">-</div>
+            </div>
+          </div>
+          <button type="button" id="btn-remove-file" class="adm-btn adm-btn-neutral adm-btn-sm">Hapus Berkas</button>
+        </div>
+
+        <div class="adm-upload-footer">
+          <button type="submit" id="btn-upload-submit" class="adm-btn adm-btn-primary" disabled>
+            Unggah &amp; Simpan
+          </button>
+        </div>
+      </form>
+
+      <div id="import-feedback" class="adm-import-feedback" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="adm-card" aria-labelledby="table-title">
+      <div class="adm-card-header">
+        <div class="adm-page-title-group">
+          <h2 class="adm-card-title" id="table-title">Data Tersimpan</h2>
+          <span class="adm-count-badge" id="table-count-badge">0 data</span>
+        </div>
+        <button type="button" id="btn-add-manual" class="adm-btn adm-btn-primary adm-btn-sm">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>Tambah Manual</span>
+        </button>
+      </div>
+
+      <div class="adm-toolbar">
+        <div class="adm-search-box">
+          <span class="adm-search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </span>
+          <label for="table-search-input" class="adm-sr-only">Cari data</label>
+          <input type="text" id="table-search-input" class="adm-input adm-search-input" placeholder="Cari mata kuliah, kelas, dosen, atau ruangan...">
+        </div>
+      </div>
+
+      <div class="adm-table-wrap">
+        <table class="adm-table">
+          <thead id="data-table-head"></thead>
+          <tbody id="data-table-body">
+            <tr><td class="adm-table-empty">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="table-pagination" class="adm-pagination"></div>
+    </section>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth-guard.js"></script>
+  <script src="../js/admin-common.js"></script>
+  <script src="../js/admin-data-jadwal.js"></script>
+</body>
+</html>
