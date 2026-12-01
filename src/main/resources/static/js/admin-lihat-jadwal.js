@@ -22,10 +22,12 @@
     7: 'Minggu'
   };
   const START_MINUTE = 7 * 60;
-  const END_MINUTE = 18 * 60;
+  const END_MINUTE = 19 * 60;
   const SLOT_MINUTES = 30;
   const TOTAL_SLOTS = (END_MINUTE - START_MINUTE) / SLOT_MINUTES;
   const HOUR_COUNT = (END_MINUTE - START_MINUTE) / 60;
+  const MAX_LANES = 8;
+  const EXAM_PAGE_SIZE = 4;
 
   const EVENT_TYPE_CLASS = {
     KULIAH: 'adm-cal-event-kuliah',
@@ -37,29 +39,27 @@
     tab: 'kuliah',
     semester: '',
     kodeSemesterAktif: '',
-    roomPage: 1,
     kuliahRows: [],
     ujianRows: [],
-    ujianJenis: '',
-    ujianRuangan: '',
-    ujianQuery: '',
+    ujianJenis: 'UTS',
+    ujianPage: 1,
     loadToken: 0
   };
 
   const dom = {
     banner: document.getElementById('page-banner'),
     semesterSelect: document.getElementById('filter-semester'),
-    tabButtons: document.querySelectorAll('.adm-tab-btn'),
+    tabButtons: document.querySelectorAll('[data-tab]'),
     kuliahHeader: document.getElementById('kuliah-header'),
     roomTitle: document.getElementById('room-header-title'),
-    roomSub: document.getElementById('room-header-sub'),
-    ujianToolbar: document.getElementById('ujian-toolbar'),
-    ujianSearchInput: document.getElementById('ujian-search-input'),
-    btnClearUjianSearch: document.getElementById('btn-clear-ujian-search'),
-    ujianFilterJenis: document.getElementById('ujian-filter-jenis'),
-    ujianFilterRuangan: document.getElementById('ujian-filter-ruangan'),
+    ujianSubtabs: document.getElementById('ujian-subtabs'),
+    subTabButtons: document.querySelectorAll('[data-jenis]'),
+    ujianHeader: document.getElementById('ujian-header'),
+    ujianTitle: document.getElementById('ujian-header-title'),
     content: document.getElementById('schedule-content'),
-    pagination: document.getElementById('schedule-pagination')
+    ujianTableSection: document.getElementById('ujian-table-section'),
+    ujianTbody: document.getElementById('ujian-tbody'),
+    ujianPagination: document.getElementById('ujian-pagination')
   };
 
   function resolveTabFromQuery() {
@@ -67,9 +67,16 @@
     return raw === 'ujian' ? 'ujian' : 'kuliah';
   }
 
-  function syncTabUrl(tabKey) {
+  function resolveJenisFromQuery() {
+    const raw = String(new URLSearchParams(window.location.search).get('jenis') || '').trim().toUpperCase();
+    return raw === 'UAS' ? 'UAS' : 'UTS';
+  }
+
+  function syncUrlState() {
     const url = new URL(window.location.href);
-    url.searchParams.set('tab', tabKey);
+    url.searchParams.set('tab', state.tab);
+    if (state.tab === 'ujian') url.searchParams.set('jenis', state.ujianJenis.toLowerCase());
+    else url.searchParams.delete('jenis');
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
   }
 
@@ -84,17 +91,6 @@
     return a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
   }
 
-  function distinctRooms(rows) {
-    const seen = {};
-    rows.forEach(function (row) {
-      const room = String(row.ruangan || '').trim();
-      if (!room) return;
-      const key = room.toLowerCase();
-      if (!seen[key]) seen[key] = room;
-    });
-    return Object.keys(seen).map(function (k) { return seen[k]; }).sort(naturalRoomSort);
-  }
-
   function parseMinutes(hhmm) {
     const match = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '').trim());
     if (!match) return null;
@@ -105,16 +101,32 @@
     return String(7 + hourIndex).padStart(2, '0') + ':00';
   }
 
-  function formatIndonesianDate(isoDate) {
+  function parseIsoDateParts(isoDate) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || '').trim());
-    if (!match) return String(isoDate || '-');
-    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    if (!match) return null;
+    return {
+      year: Number(match[1]),
+      month: Number(match[2]) - 1,
+      day: Number(match[3])
+    };
+  }
+
+  function formatIndonesianDate(isoDate) {
+    const parts = parseIsoDateParts(isoDate);
+    if (!parts) return String(isoDate || '-');
     return new Intl.DateTimeFormat('id-ID', {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
       year: 'numeric'
-    }).format(date);
+    }).format(new Date(parts.year, parts.month, parts.day));
+  }
+
+  function formatJamRentang(start, end) {
+    const s = String(start || '').trim();
+    const e = String(end || '').trim();
+    if (!s && !e) return '-';
+    return (s || '-') + ' - ' + (e || '-');
   }
 
   function deduplicateSemesterOptions(codes) {
@@ -185,6 +197,8 @@
   }
 
   function renderEmptyState(title, desc) {
+    dom.ujianTableSection.classList.add('hidden');
+    dom.content.classList.remove('hidden');
     portal.clear(dom.content);
     const box = el('div', 'adm-empty-state');
     box.append(
@@ -192,74 +206,6 @@
       el('p', 'adm-empty-state-desc', desc)
     );
     dom.content.appendChild(box);
-  }
-
-  function buildPageNumbers(current, totalPages) {
-    if (totalPages <= 5) {
-      const list = [];
-      for (let i = 1; i <= totalPages; i++) list.push(i);
-      return list;
-    }
-    const items = [1];
-    const start = Math.max(2, current - 1);
-    const end = Math.min(totalPages - 1, current + 1);
-    if (start > 2) items.push('...');
-    for (let i = start; i <= end; i++) items.push(i);
-    if (end < totalPages - 1) items.push('...');
-    items.push(totalPages);
-    return items;
-  }
-
-  function renderRoomPagination(current, totalPages) {
-    portal.clear(dom.pagination);
-    if (totalPages <= 1) {
-      dom.pagination.hidden = true;
-      return;
-    }
-    dom.pagination.hidden = false;
-
-    const controls = el('div', 'adm-pagination-controls');
-    const prevBtn = el('button', 'adm-page-btn');
-    prevBtn.type = 'button';
-    prevBtn.disabled = current <= 1;
-    prevBtn.append(portal.icon('chevronLeft'), el('span', null, 'Sebelumnya'));
-    prevBtn.addEventListener('click', function () {
-      state.roomPage = current - 1;
-      renderKuliahView();
-    });
-    controls.appendChild(prevBtn);
-
-    buildPageNumbers(current, totalPages).forEach(function (item) {
-      if (item === '...') {
-        controls.appendChild(el('span', 'adm-page-ellipsis', '...'));
-        return;
-      }
-      const isCurrent = item === current;
-      const pageBtn = el('button', 'adm-page-num' + (isCurrent ? ' active' : ''), String(item));
-      pageBtn.type = 'button';
-      if (isCurrent) {
-        pageBtn.setAttribute('aria-current', 'page');
-        pageBtn.disabled = true;
-      } else {
-        pageBtn.addEventListener('click', function () {
-          state.roomPage = item;
-          renderKuliahView();
-        });
-      }
-      controls.appendChild(pageBtn);
-    });
-
-    const nextBtn = el('button', 'adm-page-btn');
-    nextBtn.type = 'button';
-    nextBtn.disabled = current >= totalPages;
-    nextBtn.append(el('span', null, 'Berikutnya'), portal.icon('chevronRight'));
-    nextBtn.addEventListener('click', function () {
-      state.roomPage = current + 1;
-      renderKuliahView();
-    });
-    controls.appendChild(nextBtn);
-
-    dom.pagination.appendChild(controls);
   }
 
   function openSessionModal(row) {
@@ -285,7 +231,7 @@
     });
   }
 
-  function buildEventBlock(row) {
+  function toCalendarEntry(row) {
     const dayNum = Number(row.hari);
     const rawStart = parseMinutes(row.jamMulai);
     const rawEnd = parseMinutes(row.jamSelesai);
@@ -299,14 +245,74 @@
     const endSlot = Math.ceil((clampedEnd - START_MINUTE) / SLOT_MINUTES) + 1;
     const spanSlots = Math.max(1, Math.min(TOTAL_SLOTS - startSlot + 1, endSlot - startSlot));
 
+    return {
+      row: row,
+      dayNum: dayNum,
+      startSlot: startSlot,
+      endSlot: startSlot + spanSlots,
+      spanSlots: spanSlots,
+      lane: 1
+    };
+  }
+
+  function buildDayClusters(entries) {
+    const sorted = entries.slice().sort(function (a, b) {
+      if (a.startSlot !== b.startSlot) return a.startSlot - b.startSlot;
+      if (a.endSlot !== b.endSlot) return a.endSlot - b.endSlot;
+      return naturalRoomSort(String(a.row.ruangan || ''), String(b.row.ruangan || ''));
+    });
+
+    const clusters = [];
+    let current = null;
+    sorted.forEach(function (entry) {
+      if (!current || entry.startSlot >= current.endSlot) {
+        current = { startSlot: entry.startSlot, endSlot: entry.endSlot, items: [entry], cols: 1 };
+        clusters.push(current);
+      } else {
+        current.items.push(entry);
+        if (entry.endSlot > current.endSlot) current.endSlot = entry.endSlot;
+      }
+    });
+
+    clusters.forEach(function (cluster) {
+      const laneEnds = [];
+      cluster.items.forEach(function (entry) {
+        let laneIndex = -1;
+        for (let i = 0; i < laneEnds.length; i++) {
+          if (laneEnds[i] <= entry.startSlot) {
+            laneIndex = i;
+            break;
+          }
+        }
+        if (laneIndex === -1) {
+          if (laneEnds.length < MAX_LANES) {
+            laneIndex = laneEnds.length;
+            laneEnds.push(entry.endSlot);
+          } else {
+            laneIndex = MAX_LANES - 1;
+            laneEnds[laneIndex] = Math.max(laneEnds[laneIndex], entry.endSlot);
+          }
+        } else {
+          laneEnds[laneIndex] = entry.endSlot;
+        }
+        entry.lane = laneIndex + 1;
+      });
+      cluster.cols = Math.max(1, laneEnds.length);
+    });
+
+    return clusters;
+  }
+
+  function buildEventBlock(entry, clusterStartSlot) {
+    const row = entry.row;
     const typeKey = String(row.tipePertemuan || '').trim().toUpperCase();
     const typeClass = EVENT_TYPE_CLASS[typeKey] || 'adm-cal-event-other';
 
     const btn = el('button', 'adm-cal-event ' + typeClass);
     btn.type = 'button';
-    btn.dataset.day = String(dayNum);
-    btn.dataset.start = String(startSlot);
-    btn.dataset.span = String(spanSlots);
+    btn.dataset.lane = String(entry.lane);
+    btn.dataset.relStart = String(entry.startSlot - clusterStartSlot + 1);
+    btn.dataset.span = String(entry.spanSlots);
 
     const meta = el('div', 'adm-cal-event-meta');
     meta.append(
@@ -316,9 +322,15 @@
 
     const title = el('div', 'adm-cal-event-title', courseTitle(row));
     const timeText = (row.jamMulai || '-') + ' - ' + (row.jamSelesai || '-');
+    const roomText = String(row.ruangan || '').trim() || '-';
     const lecturer = String(row.namaPengajar || '').trim();
 
-    btn.append(meta, title, el('div', 'adm-cal-event-sub', timeText));
+    btn.append(
+      meta,
+      title,
+      el('div', 'adm-cal-event-sub', timeText),
+      el('div', 'adm-cal-event-room', roomText)
+    );
     if (lecturer) btn.appendChild(el('div', 'adm-cal-event-sub', lecturer));
 
     btn.addEventListener('click', function () {
@@ -328,29 +340,16 @@
   }
 
   function renderKuliahView() {
-    const rooms = distinctRooms(state.kuliahRows);
-    if (!rooms.length) {
-      dom.roomTitle.textContent = 'Jadwal Kuliah Reguler';
-      dom.roomSub.textContent = '';
-      renderRoomPagination(1, 1);
+    dom.roomTitle.textContent = 'Jadwal Kuliah Mingguan';
+
+    const entries = state.kuliahRows.map(toCalendarEntry).filter(Boolean);
+    if (!entries.length) {
       renderEmptyState(
         'Belum Ada Jadwal Kuliah Reguler',
         'Jadwal kuliah untuk semester ini belum tersedia. Tambahkan melalui menu Data Mata Kuliah & Jadwal.'
       );
       return;
     }
-
-    const totalRooms = rooms.length;
-    if (state.roomPage > totalRooms) state.roomPage = totalRooms;
-    if (state.roomPage < 1) state.roomPage = 1;
-
-    const activeRoom = rooms[state.roomPage - 1];
-    const roomRows = state.kuliahRows.filter(function (row) {
-      return String(row.ruangan || '').trim().toLowerCase() === activeRoom.toLowerCase();
-    });
-
-    dom.roomTitle.textContent = 'Ruangan: ' + activeRoom;
-    dom.roomSub.textContent = portal.formatAngka(roomRows.length) + ' sesi terjadwal';
 
     const wrap = el('div', 'adm-cal-wrap');
     const grid = el('div', 'adm-cal-grid');
@@ -360,135 +359,205 @@
       const head = el('div', 'adm-cal-day-head', day.label);
       head.dataset.day = String(day.num);
       grid.appendChild(head);
+
+      const guide = el('div', 'adm-cal-col-guide');
+      guide.dataset.day = String(day.num);
+      grid.appendChild(guide);
     });
 
     for (let h = 0; h < HOUR_COUNT; h++) {
-      const timeCell = el('div', 'adm-cal-time');
+      const timeCell = el('div', 'adm-cal-time', formatHourLabel(h));
       timeCell.dataset.hour = String(h);
-      timeCell.appendChild(el('span', null, formatHourLabel(h)));
-      if (h === HOUR_COUNT - 1) {
-        timeCell.appendChild(el('span', null, '18:00'));
-      }
       grid.appendChild(timeCell);
-
-      DAYS.forEach(function (day) {
-        const bgCell = el('div', 'adm-cal-cell');
-        bgCell.dataset.day = String(day.num);
-        bgCell.dataset.hour = String(h);
-        grid.appendChild(bgCell);
-      });
     }
 
-    roomRows.forEach(function (row) {
-      const block = buildEventBlock(row);
-      if (block) grid.appendChild(block);
+    DAYS.forEach(function (day) {
+      const dayEntries = entries.filter(function (entry) { return entry.dayNum === day.num; });
+      buildDayClusters(dayEntries).forEach(function (cluster) {
+        const clusterSpan = cluster.endSlot - cluster.startSlot;
+        const clusterEl = el('div', 'adm-cal-cluster');
+        clusterEl.dataset.day = String(day.num);
+        clusterEl.dataset.start = String(cluster.startSlot);
+        clusterEl.dataset.span = String(clusterSpan);
+        clusterEl.dataset.cols = String(cluster.cols);
+        clusterEl.dataset.rows = String(clusterSpan);
+
+        cluster.items.forEach(function (entry) {
+          clusterEl.appendChild(buildEventBlock(entry, cluster.startSlot));
+        });
+        grid.appendChild(clusterEl);
+      });
     });
 
     wrap.appendChild(grid);
+    dom.ujianTableSection.classList.add('hidden');
+    dom.content.classList.remove('hidden');
     portal.clear(dom.content);
     dom.content.appendChild(wrap);
-    renderRoomPagination(state.roomPage, totalRooms);
   }
 
-  function populateUjianRoomFilter() {
-    const rooms = distinctRooms(state.ujianRows);
-    const current = state.ujianRuangan;
-    portal.clear(dom.ujianFilterRuangan);
-    dom.ujianFilterRuangan.add(new Option('Semua Ruangan', ''));
-    rooms.forEach(function (room) {
-      dom.ujianFilterRuangan.add(new Option(room, room));
+  function filteredExamRows() {
+    return state.ujianRows
+      .filter(function (row) {
+        return String(row.jenisUjian || '').trim().toUpperCase() === state.ujianJenis;
+      })
+      .slice()
+      .sort(function (a, b) {
+        const dateCmp = String(a.tanggal || '').trim().localeCompare(String(b.tanggal || '').trim());
+        if (dateCmp !== 0) return dateCmp;
+
+        const minA = parseMinutes(a.jamMulai);
+        const minB = parseMinutes(b.jamMulai);
+        if (minA !== null && minB !== null && minA !== minB) return minA - minB;
+        const timeCmp = String(a.jamMulai || '').localeCompare(String(b.jamMulai || ''));
+        if (timeCmp !== 0) return timeCmp;
+
+        const roomCmp = naturalRoomSort(String(a.ruangan || ''), String(b.ruangan || ''));
+        if (roomCmp !== 0) return roomCmp;
+        return courseTitle(a).localeCompare(courseTitle(b), 'id');
+      });
+  }
+
+  function buildPageNumbers(current, totalPages) {
+    if (totalPages <= 5) {
+      const list = [];
+      for (let i = 1; i <= totalPages; i++) list.push(i);
+      return list;
+    }
+    const items = [1];
+    const start = Math.max(2, current - 1);
+    const end = Math.min(totalPages - 1, current + 1);
+    if (start > 2) items.push('...');
+    for (let i = start; i <= end; i++) items.push(i);
+    if (end < totalPages - 1) items.push('...');
+    items.push(totalPages);
+    return items;
+  }
+
+  function renderExamPagination(current, totalPages) {
+    portal.clear(dom.ujianPagination);
+    if (totalPages <= 1) {
+      dom.ujianPagination.hidden = true;
+      return;
+    }
+    dom.ujianPagination.hidden = false;
+
+    const controls = el('div', 'adm-pagination-controls');
+
+    const prevBtn = el('button', 'adm-page-btn');
+    prevBtn.type = 'button';
+    prevBtn.disabled = current <= 1;
+    prevBtn.append(portal.icon('chevronLeft'), el('span', null, 'Sebelumnya'));
+    prevBtn.addEventListener('click', function () {
+      state.ujianPage = current - 1;
+      renderUjianView();
     });
-    const stillExists = rooms.some(function (r) { return r === current; });
-    state.ujianRuangan = stillExists ? current : '';
-    dom.ujianFilterRuangan.value = state.ujianRuangan;
+    controls.appendChild(prevBtn);
+
+    buildPageNumbers(current, totalPages).forEach(function (item) {
+      if (item === '...') {
+        controls.appendChild(el('span', 'adm-page-ellipsis', '...'));
+        return;
+      }
+      const isCurrent = item === current;
+      const pageBtn = el('button', 'adm-page-num' + (isCurrent ? ' active' : ''), String(item));
+      pageBtn.type = 'button';
+      if (isCurrent) {
+        pageBtn.setAttribute('aria-current', 'page');
+        pageBtn.disabled = true;
+      } else {
+        pageBtn.addEventListener('click', function () {
+          state.ujianPage = item;
+          renderUjianView();
+        });
+      }
+      controls.appendChild(pageBtn);
+    });
+
+    const nextBtn = el('button', 'adm-page-btn');
+    nextBtn.type = 'button';
+    nextBtn.disabled = current >= totalPages;
+    nextBtn.append(el('span', null, 'Berikutnya'), portal.icon('chevronRight'));
+    nextBtn.addEventListener('click', function () {
+      state.ujianPage = current + 1;
+      renderUjianView();
+    });
+    controls.appendChild(nextBtn);
+
+    dom.ujianPagination.appendChild(controls);
   }
 
-  function buildExamCard(row) {
-    const card = el('article', 'adm-exam-card');
-    const jenis = String(row.jenisUjian || '').trim().toUpperCase();
-    const isUas = jenis === 'UAS';
+  function extractProctorNames(row) {
+    if (Array.isArray(row.daftarPengawas) && row.daftarPengawas.length) {
+      return row.daftarPengawas
+        .map(function (p) { return String((p && (p.nama || p.nidn)) || '').trim(); })
+        .filter(Boolean);
+    }
+    return [
+      row.pengawas1Nama || row.pengawas1Nidn,
+      row.pengawas2Nama || row.pengawas2Nidn,
+      row.pengawas3Nama || row.pengawas3Nidn
+    ]
+      .map(function (v) { return String(v || '').trim(); })
+      .filter(Boolean);
+  }
 
-    const top = el('div', 'adm-exam-card-top');
-    const badge = el('span', 'adm-badge ' + (isUas ? 'adm-badge-warning' : 'adm-badge-primary'), jenis || 'UJIAN');
-    const timeWrap = el('span', 'adm-exam-time');
-    timeWrap.append(portal.icon('clock'), el('span', null, (row.jamMulai || '-') + ' - ' + (row.jamSelesai || '-')));
-    top.append(badge, timeWrap);
-
-    const title = el('h4', 'adm-exam-title', courseTitle(row));
-
-    const roomWrap = el('div', 'adm-exam-room');
-    roomWrap.append(portal.icon('mapPin'), el('span', null, row.ruangan || '-'));
-
-    card.append(top, title, roomWrap);
-    return card;
+  function buildProctorCell(row) {
+    const names = extractProctorNames(row);
+    if (!names.length) return el('td', null, '-');
+    const td = el('td');
+    const list = el('div', 'adm-proctor-list');
+    names.forEach(function (name, idx) {
+      list.appendChild(el('div', 'adm-proctor-item', (idx + 1) + '. ' + name));
+    });
+    td.appendChild(list);
+    return td;
   }
 
   function renderUjianView() {
-    portal.clear(dom.pagination);
-    dom.pagination.hidden = true;
+    dom.ujianTitle.textContent = 'Jadwal ' + state.ujianJenis;
 
-    const q = state.ujianQuery.trim().toLowerCase();
-    const filtered = state.ujianRows.filter(function (row) {
-      if (state.ujianJenis && String(row.jenisUjian || '').trim().toUpperCase() !== state.ujianJenis) {
-        return false;
-      }
-      if (state.ujianRuangan && String(row.ruangan || '').trim().toLowerCase() !== state.ujianRuangan.toLowerCase()) {
-        return false;
-      }
-      if (q) {
-        const hay = (courseTitle(row) + ' ' + (row.ruangan || '') + ' ' + (row.jenisUjian || '')).toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
-    });
-
-    if (!filtered.length) {
-      const emptyMsg = state.ujianRows.length
-        ? 'Tidak ada jadwal ujian yang sesuai dengan filter saat ini.'
-        : 'Jadwal ujian untuk semester ini belum tersedia. Tambahkan melalui menu Data Mata Kuliah & Jadwal.';
-      renderEmptyState('Jadwal Ujian Tidak Ditemukan', emptyMsg);
+    const rows = filteredExamRows();
+    if (!rows.length) {
+      portal.clear(dom.ujianTbody);
+      portal.clear(dom.ujianPagination);
+      renderEmptyState(
+        'Belum Ada Jadwal ' + state.ujianJenis,
+        'Jadwal ' + state.ujianJenis + ' untuk semester ini belum tersedia. Tambahkan melalui menu Data Mata Kuliah & Jadwal.'
+      );
       return;
     }
 
-    const sorted = filtered.slice().sort(function (a, b) {
-      const dateCmp = String(a.tanggal || '').localeCompare(String(b.tanggal || ''));
-      if (dateCmp !== 0) return dateCmp;
-      const timeCmp = String(a.jamMulai || '').localeCompare(String(b.jamMulai || ''));
-      if (timeCmp !== 0) return timeCmp;
-      return naturalRoomSort(String(a.ruangan || ''), String(b.ruangan || ''));
+    const totalPages = Math.max(1, Math.ceil(rows.length / EXAM_PAGE_SIZE));
+    if (state.ujianPage > totalPages) state.ujianPage = totalPages;
+    if (state.ujianPage < 1) state.ujianPage = 1;
+
+    const startIdx = (state.ujianPage - 1) * EXAM_PAGE_SIZE;
+    const pageRows = rows.slice(startIdx, startIdx + EXAM_PAGE_SIZE);
+
+    portal.clear(dom.ujianTbody);
+    pageRows.forEach(function (row) {
+      const tr = el('tr');
+      tr.append(
+        el('td', 'adm-nowrap', formatIndonesianDate(row.tanggal)),
+        el('td', 'adm-nowrap', formatJamRentang(row.jamMulai, row.jamSelesai)),
+        el('td', null, courseTitle(row)),
+        el('td', null, String(row.ruangan || '').trim() || '-'),
+        buildProctorCell(row)
+      );
+      dom.ujianTbody.appendChild(tr);
     });
 
-    const groups = [];
-    const byDate = {};
-    sorted.forEach(function (row) {
-      const key = String(row.tanggal || '-');
-      if (!byDate[key]) {
-        byDate[key] = { date: key, rows: [] };
-        groups.push(byDate[key]);
-      }
-      byDate[key].rows.push(row);
-    });
-
-    const container = el('div', 'adm-exam-groups');
-    groups.forEach(function (group) {
-      const section = el('section', 'adm-exam-day-group');
-      section.appendChild(el('h3', 'adm-exam-day-title', formatIndonesianDate(group.date)));
-      const grid = el('div', 'adm-exam-grid');
-      group.rows.forEach(function (row) {
-        grid.appendChild(buildExamCard(row));
-      });
-      section.appendChild(grid);
-      container.appendChild(section);
-    });
-
-    portal.clear(dom.content);
-    dom.content.appendChild(container);
+    renderExamPagination(state.ujianPage, totalPages);
+    dom.content.classList.add('hidden');
+    dom.ujianTableSection.classList.remove('hidden');
   }
 
   function renderActiveTab() {
     const isKuliah = state.tab === 'kuliah';
     dom.kuliahHeader.classList.toggle('hidden', !isKuliah);
-    dom.ujianToolbar.classList.toggle('hidden', isKuliah);
+    dom.ujianHeader.classList.toggle('hidden', isKuliah);
+    dom.ujianSubtabs.classList.toggle('hidden', isKuliah);
     if (isKuliah) renderKuliahView();
     else renderUjianView();
   }
@@ -496,8 +565,8 @@
   async function loadSchedules() {
     const token = ++state.loadToken;
     portal.clearBanner(dom.banner);
-    portal.clear(dom.pagination);
-    dom.pagination.hidden = true;
+    dom.ujianTableSection.classList.add('hidden');
+    dom.content.classList.remove('hidden');
     portal.clear(dom.content);
     dom.content.appendChild(el('p', 'adm-loading', 'Memuat jadwal...'));
 
@@ -510,13 +579,30 @@
 
       state.kuliahRows = results[0];
       state.ujianRows = results[1];
-      populateUjianRoomFilter();
+      state.ujianPage = 1;
       renderActiveTab();
     } catch (err) {
       if (token !== state.loadToken) return;
       renderEmptyState('Gagal Memuat Jadwal', portal.errorMessage(err));
       portal.showBanner(dom.banner, 'danger', portal.errorMessage(err), { label: 'Coba Lagi', onClick: loadSchedules });
     }
+  }
+
+  function updateSubTabButtons() {
+    dom.subTabButtons.forEach(function (btn) {
+      const active = btn.dataset.jenis === state.ujianJenis;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+  }
+
+  function switchUjianJenis(jenis, skipHistory) {
+    if (jenis !== 'UTS' && jenis !== 'UAS') return;
+    state.ujianJenis = jenis;
+    state.ujianPage = 1;
+    updateSubTabButtons();
+    if (!skipHistory) syncUrlState();
+    if (state.tab === 'ujian') renderUjianView();
   }
 
   function switchTab(tabKey, skipHistory) {
@@ -527,12 +613,9 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    if (!skipHistory) syncTabUrl(tabKey);
+    if (tabKey === 'ujian') state.ujianPage = 1;
+    if (!skipHistory) syncUrlState();
     renderActiveTab();
-  }
-
-  function syncUjianSearchClearVisibility() {
-    dom.btnClearUjianSearch.classList.toggle('hidden', !dom.ujianSearchInput.value);
   }
 
   function wireEvents() {
@@ -542,35 +625,15 @@
       });
     });
 
+    dom.subTabButtons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        switchUjianJenis(btn.dataset.jenis, false);
+      });
+    });
+
     dom.semesterSelect.addEventListener('change', function () {
       state.semester = dom.semesterSelect.value;
-      state.roomPage = 1;
       loadSchedules();
-    });
-
-    const debouncedSearch = portal.debounce(function () {
-      state.ujianQuery = dom.ujianSearchInput.value;
-      renderUjianView();
-    }, 250);
-    dom.ujianSearchInput.addEventListener('input', function () {
-      syncUjianSearchClearVisibility();
-      debouncedSearch();
-    });
-    dom.btnClearUjianSearch.addEventListener('click', function () {
-      dom.ujianSearchInput.value = '';
-      syncUjianSearchClearVisibility();
-      state.ujianQuery = '';
-      dom.ujianSearchInput.focus();
-      renderUjianView();
-    });
-
-    dom.ujianFilterJenis.addEventListener('change', function () {
-      state.ujianJenis = dom.ujianFilterJenis.value;
-      renderUjianView();
-    });
-    dom.ujianFilterRuangan.addEventListener('change', function () {
-      state.ujianRuangan = dom.ujianFilterRuangan.value;
-      renderUjianView();
     });
   }
 
@@ -578,13 +641,17 @@
     wireEvents();
     const initialTab = resolveTabFromQuery();
     state.tab = initialTab;
+    state.ujianJenis = resolveJenisFromQuery();
+
     dom.tabButtons.forEach(function (btn) {
       const active = btn.dataset.tab === initialTab;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
+    updateSubTabButtons();
     dom.kuliahHeader.classList.toggle('hidden', initialTab !== 'kuliah');
-    dom.ujianToolbar.classList.toggle('hidden', initialTab === 'kuliah');
+    dom.ujianHeader.classList.toggle('hidden', initialTab === 'kuliah');
+    dom.ujianSubtabs.classList.toggle('hidden', initialTab === 'kuliah');
 
     portal.clearBanner(dom.banner);
     try {

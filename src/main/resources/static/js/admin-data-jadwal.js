@@ -45,7 +45,7 @@
       masterEndpoint: 'jadwal-ujian',
       crudPath: '/api/admin/jadwal-ujian',
       tableTitle: 'Daftar Jadwal Ujian (UTS / UAS)',
-      searchPlaceholder: 'Cari mata kuliah, jenis ujian, atau ruangan...'
+      searchPlaceholder: 'Cari mata kuliah, jenis ujian, ruangan, atau dosen pengawas...'
     }
   };
 
@@ -431,6 +431,7 @@
       { label: 'Tanggal', align: 'adm-col-center' },
       { label: 'Jam', align: null },
       { label: 'Ruangan', align: null },
+      { label: 'Dosen Pengawas', align: null },
       { label: 'Aksi', align: 'adm-col-actions' }
     ]
   };
@@ -462,6 +463,33 @@
 
     group.append(editBtn, delBtn);
     td.appendChild(group);
+    return td;
+  }
+
+  function extractProctorNames(row) {
+    if (Array.isArray(row.daftarPengawas) && row.daftarPengawas.length) {
+      return row.daftarPengawas
+        .map(function (p) { return String((p && (p.nama || p.nidn)) || '').trim(); })
+        .filter(Boolean);
+    }
+    return [
+      row.pengawas1Nama || row.pengawas1Nidn,
+      row.pengawas2Nama || row.pengawas2Nidn,
+      row.pengawas3Nama || row.pengawas3Nidn
+    ]
+      .map(function (v) { return String(v || '').trim(); })
+      .filter(Boolean);
+  }
+
+  function buildProctorCell(row) {
+    const names = extractProctorNames(row);
+    if (!names.length) return el('td', null, '-');
+    const td = el('td');
+    const list = el('div', 'adm-proctor-list');
+    names.forEach(function (name, idx) {
+      list.appendChild(el('div', 'adm-proctor-item', (idx + 1) + '. ' + name));
+    });
+    td.appendChild(list);
     return td;
   }
 
@@ -519,6 +547,7 @@
       el('td', 'adm-col-center', displayOrDash(row.tanggal)),
       el('td', null, formatJamRentang(row.jamMulai, row.jamSelesai)),
       el('td', null, displayOrDash(row.ruangan)),
+      buildProctorCell(row),
       buildRowActions(row)
     );
     return tr;
@@ -940,7 +969,7 @@
     };
   }
 
-  function buildUjianForm(row, matkulList) {
+  function buildUjianForm(row, matkulList, dosenList) {
     const isEdit = Boolean(row);
     const semesterOpts = buildModalSemesterOptions(isEdit ? row.semesterAkademik : '', false);
     const defaultSem = isEdit
@@ -949,6 +978,16 @@
     const matkulOpts = matkulList.map(function (m) {
       return { value: m.idMatkul, label: m.idMatkul + ' - ' + m.nama };
     });
+    const dosenOpts = (dosenList || []).map(function (d) {
+      return { value: d.nomorIndukDosen, label: d.nomorIndukDosen + ' - ' + d.nama };
+    });
+    const existingNidns = isEdit
+      ? (Array.isArray(row.daftarPengawas) && row.daftarPengawas.length
+        ? row.daftarPengawas.map(function (p) { return String((p && p.nidn) || '').trim(); }).filter(Boolean)
+        : [row.pengawas1Nidn, row.pengawas2Nidn, row.pengawas3Nidn]
+            .map(function (v) { return String(v || '').trim(); })
+            .filter(Boolean))
+      : [];
 
     const semSelect = createSelect('fld-ujian-semester', semesterOpts, defaultSem, 'Pilih Semester');
     const matkulSelect = createSelect('fld-ujian-matkul', matkulOpts, isEdit ? row.idMatkul : '', '-- Pilih Mata Kuliah --');
@@ -963,6 +1002,41 @@
       maxlength: 20,
       placeholder: 'Contoh: Ruang 9012'
     });
+    const pengawas1Select = createSelect(
+      'fld-ujian-pengawas-1',
+      dosenOpts,
+      existingNidns[0] || '',
+      '-- Pilih Dosen Pengawas 1 (Opsional) --'
+    );
+    const pengawas2Select = createSelect(
+      'fld-ujian-pengawas-2',
+      dosenOpts,
+      existingNidns[1] || '',
+      '-- Pilih Dosen Pengawas 2 (Opsional) --'
+    );
+    const pengawas3Select = createSelect(
+      'fld-ujian-pengawas-3',
+      dosenOpts,
+      existingNidns[2] || '',
+      '-- Pilih Dosen Pengawas 3 (Opsional) --'
+    );
+
+    const proctorSelects = [pengawas1Select, pengawas2Select, pengawas3Select];
+    function syncProctorOptions() {
+      const chosen = proctorSelects.map(function (sel) { return sel.value; });
+      proctorSelects.forEach(function (sel, selIdx) {
+        Array.from(sel.options).forEach(function (opt) {
+          if (!opt.value) return;
+          opt.disabled = chosen.some(function (val, otherIdx) {
+            return otherIdx !== selIdx && val && val === opt.value;
+          });
+        });
+      });
+    }
+    proctorSelects.forEach(function (sel) {
+      sel.addEventListener('change', syncProctorOptions);
+    });
+    syncProctorOptions();
 
     const grid = el('div', 'adm-form-grid');
     grid.append(
@@ -972,7 +1046,10 @@
       createFieldGroup('Tanggal Ujian', tanggalInput, { required: true }),
       createFieldGroup('Ruangan', ruanganInput, { required: true }),
       createFieldGroup('Jam Mulai', jamMulaiInput, { required: true }),
-      createFieldGroup('Jam Selesai', jamSelesaiInput, { required: true })
+      createFieldGroup('Jam Selesai', jamSelesaiInput, { required: true }),
+      createFieldGroup('Dosen Pengawas 1', pengawas1Select, { full: true }),
+      createFieldGroup('Dosen Pengawas 2 (Opsional)', pengawas2Select, { full: true }),
+      createFieldGroup('Dosen Pengawas 3 (Opsional)', pengawas3Select, { full: true })
     );
 
     return {
@@ -985,12 +1062,20 @@
         const jamMulai = jamMulaiInput.value;
         const jamSelesai = jamSelesaiInput.value;
         const ruangan = ruanganInput.value.trim();
+        const pengawas1 = pengawas1Select.value.trim() || null;
+        const pengawas2 = pengawas2Select.value.trim() || null;
+        const pengawas3 = pengawas3Select.value.trim() || null;
+        const chosenProctors = [pengawas1, pengawas2, pengawas3].filter(Boolean);
+
         if (!semester) return { error: 'Semester akademik wajib dipilih.' };
         if (!idMatkul) return { error: 'Mata kuliah wajib dipilih.' };
         if (!tanggal) return { error: 'Tanggal ujian wajib diisi.' };
         if (!jamMulai || !jamSelesai) return { error: 'Jam mulai dan jam selesai wajib diisi.' };
         if (jamSelesai <= jamMulai) return { error: 'Jam selesai harus setelah jam mulai.' };
         if (!ruangan) return { error: 'Ruangan wajib diisi.' };
+        if (new Set(chosenProctors).size !== chosenProctors.length) {
+          return { error: 'Dosen pengawas tidak boleh dipilih lebih dari satu kali pada jadwal ujian yang sama.' };
+        }
         return {
           url: isEdit ? '/api/admin/jadwal-ujian/' + row.idUjian : '/api/admin/jadwal-ujian',
           method: isEdit ? 'PUT' : 'POST',
@@ -1002,7 +1087,10 @@
             tanggal: tanggal,
             jamMulai: jamMulai,
             jamSelesai: jamSelesai,
-            ruangan: ruangan
+            ruangan: ruangan,
+            pengawas1: pengawas1,
+            pengawas2: pengawas2,
+            pengawas3: pengawas3
           }
         };
       }
@@ -1023,8 +1111,8 @@
         const results = await Promise.all([getKelasOptions(targetSemester), getDosenOptions()]);
         formSpec = buildKuliahForm(row, results[0], results[1]);
       } else {
-        const matkulList = await getMatkulOptions();
-        formSpec = buildUjianForm(row, matkulList);
+        const results = await Promise.all([getMatkulOptions(), getDosenOptions()]);
+        formSpec = buildUjianForm(row, results[0], results[1]);
       }
 
       const alertBox = el('div', 'hidden');

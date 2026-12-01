@@ -1,5 +1,9 @@
 package com.unpar.scheduler.dto.admin;
 
+import com.unpar.scheduler.dto.jadwalmengawas.DosenRingkasDTO;
+
+import java.util.List;
+
 public record JadwalUjianAdminDTO(
     Integer idUjian,
     Integer idMatkulBuka,
@@ -10,6 +14,13 @@ public record JadwalUjianAdminDTO(
     String tanggal,
     String jamMulai,
     String jamSelesai,
-    String ruangan
+    String ruangan,
+    String pengawas1Nidn,
+    String pengawas1Nama,
+    String pengawas2Nidn,
+    String pengawas2Nama,
+    String pengawas3Nidn,
+    String pengawas3Nama,
+    List<DosenRingkasDTO> daftarPengawas
 ) {
 }

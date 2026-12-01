@@ -8,12 +8,14 @@ import com.unpar.scheduler.model.entity.Kelas;
 import com.unpar.scheduler.model.entity.Kuliah;
 import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.model.entity.MataKuliahBuka;
+import com.unpar.scheduler.model.entity.PengawasUjian;
 import com.unpar.scheduler.model.entity.Ujian;
 import com.unpar.scheduler.repository.DosenRepository;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.KuliahRepository;
 import com.unpar.scheduler.repository.MataKuliahBukaRepository;
 import com.unpar.scheduler.repository.MataKuliahRepository;
+import com.unpar.scheduler.repository.PengawasUjianRepository;
 import com.unpar.scheduler.repository.UjianRepository;
 import com.unpar.scheduler.service.excel.ExcelSheetReader;
 import com.unpar.scheduler.service.excel.ExcelTemplateGenerator;
@@ -69,6 +71,8 @@ class AdminImportAndTemplateTest {
     @Mock
     private UjianRepository ujianRepository;
     @Mock
+    private PengawasUjianRepository pengawasUjianRepository;
+    @Mock
     private EntityManager entityManager;
 
     private final ExcelTemplateGenerator templateGenerator = new ExcelTemplateGenerator();
@@ -115,17 +119,21 @@ class AdminImportAndTemplateTest {
             ImportJenis.JADWAL_UJIAN,
             List.of(
                 "semesterAkademik", "semesterSaatIni", "idMatkul",
-                "jenisUjian", "tanggal", "jamMulai", "jamSelesai", "ruangan"
+                "jenisUjian", "tanggal", "jamMulai", "jamSelesai", "ruangan",
+                "pengawas1", "pengawas2", "pengawas3"
             ),
-            Map.of(
-                "semesterAkademik", "2627",
-                "semesterSaatIni", "1",
-                "idMatkul", "IF2110",
-                "jenisUjian", "UTS",
-                "tanggal", "2026-10-19",
-                "jamMulai", "09:00",
-                "jamSelesai", "10:40",
-                "ruangan", "9012"
+            Map.ofEntries(
+                Map.entry("semesterAkademik", "2627"),
+                Map.entry("semesterSaatIni", "1"),
+                Map.entry("idMatkul", "IF2110"),
+                Map.entry("jenisUjian", "UTS"),
+                Map.entry("tanggal", "2026-10-19"),
+                Map.entry("jamMulai", "09:00"),
+                Map.entry("jamSelesai", "10:40"),
+                Map.entry("ruangan", "9012"),
+                Map.entry("pengawas1", "1975031501"),
+                Map.entry("pengawas2", "1978042002"),
+                Map.entry("pengawas3", "1982061003")
             )
         );
     }
@@ -256,7 +264,7 @@ class AdminImportAndTemplateTest {
             kelasRepository, kuliahRepository, dosenRepository, entityManager
         );
         JadwalUjianImportHandler ujianHandler = new JadwalUjianImportHandler(
-            mataKuliahBukaRepository, ujianRepository, entityManager
+            mataKuliahBukaRepository, ujianRepository, dosenRepository, pengawasUjianRepository, entityManager
         );
 
         MataKuliah mk = new MataKuliah("IF2110", "Algoritma", (short) 4);
@@ -318,7 +326,7 @@ class AdminImportAndTemplateTest {
             kelasRepository, kuliahRepository, dosenRepository, entityManager
         );
         JadwalUjianImportHandler ujianHandler = new JadwalUjianImportHandler(
-            mataKuliahBukaRepository, ujianRepository, entityManager
+            mataKuliahBukaRepository, ujianRepository, dosenRepository, pengawasUjianRepository, entityManager
         );
 
         ImportException invalidPeriode = assertThrows(
@@ -367,6 +375,101 @@ class AdminImportAndTemplateTest {
         );
         assertEquals(ImportException.Kode.DATA_TIDAK_VALID, invalidSummer.getKode());
         assertEquals(List.of("semesterSaatIni"), invalidSummer.getErrors().stream().map(ImportErrorDTO::kolom).toList());
+    }
+
+    @Test
+    void jadwalUjianImportSavesUpdatesAndValidatesProctors() {
+        JadwalUjianImportHandler handler = new JadwalUjianImportHandler(
+            mataKuliahBukaRepository, ujianRepository, dosenRepository, pengawasUjianRepository, entityManager
+        );
+
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma", (short) 4);
+        Dosen p1 = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        Dosen p2 = new Dosen("1978042002", "Ir. Widodo", null);
+        Dosen p3 = new Dosen("1982061003", "Dr. Rina Kusuma", null);
+        MataKuliahBuka mkb = new MataKuliahBuka(10, mk, "26271", p1);
+
+        ImportException duplicateProctor = assertThrows(
+            ImportException.class,
+            () -> handler.proses(List.of(new ImportRow(2, Map.of(
+                "semesterAkademik", "2627",
+                "semesterSaatIni", "1",
+                "idMatkul", "IF2110",
+                "jenisUjian", "UTS",
+                "tanggal", "2026-10-19",
+                "jamMulai", "09:00",
+                "jamSelesai", "11:00",
+                "ruangan", "9012",
+                "pengawas1", "1975031501",
+                "pengawas2", "1975031501"
+            ))))
+        );
+        assertEquals(List.of("pengawas2"), duplicateProctor.getErrors().stream().map(ImportErrorDTO::kolom).toList());
+
+        when(mataKuliahBukaRepository.findAllBySemesterIn(any())).thenReturn(List.of(mkb));
+        when(dosenRepository.findAllById(any())).thenReturn(List.of(p1));
+        ImportException unknownProctor = assertThrows(
+            ImportException.class,
+            () -> handler.proses(List.of(new ImportRow(2, Map.of(
+                "semesterAkademik", "2627",
+                "semesterSaatIni", "1",
+                "idMatkul", "IF2110",
+                "jenisUjian", "UTS",
+                "tanggal", "2026-10-19",
+                "jamMulai", "09:00",
+                "jamSelesai", "11:00",
+                "ruangan", "9012",
+                "pengawas1", "1975031501",
+                "pengawas3", "9999999999"
+            ))))
+        );
+        assertEquals(List.of("pengawas3"), unknownProctor.getErrors().stream().map(ImportErrorDTO::kolom).toList());
+
+        when(dosenRepository.findAllById(any())).thenReturn(List.of(p1, p2, p3));
+        when(ujianRepository.findAllByIdMatkulBukaIn(any())).thenReturn(List.of());
+        List<Object> persisted = new ArrayList<>();
+        doAnswer(inv -> {
+            persisted.add(inv.getArgument(0));
+            return null;
+        }).when(entityManager).persist(any());
+
+        ImportResultDTO created = handler.proses(List.of(new ImportRow(2, Map.ofEntries(
+            Map.entry("semesterAkademik", "2627"),
+            Map.entry("semesterSaatIni", "1"),
+            Map.entry("idMatkul", "IF2110"),
+            Map.entry("jenisUjian", "UTS"),
+            Map.entry("tanggal", "2026-10-19"),
+            Map.entry("jamMulai", "09:00"),
+            Map.entry("jamSelesai", "11:00"),
+            Map.entry("ruangan", "9012"),
+            Map.entry("pengawas1", "1975031501"),
+            Map.entry("pengawas2", "1978042002"),
+            Map.entry("pengawas3", "1982061003")
+        ))));
+        assertEquals(1, created.dibuat());
+        assertEquals(3, persisted.stream().filter(PengawasUjian.class::isInstance).count());
+
+        persisted.clear();
+        Ujian existingUjian = new Ujian(55, mkb, "UTS", LocalDate.of(2026, 10, 19),
+            LocalTime.of(9, 0), LocalTime.of(11, 0), "9012");
+        PengawasUjian oldPu = new PengawasUjian(existingUjian, p1);
+        when(ujianRepository.findAllByIdMatkulBukaIn(any())).thenReturn(List.of(existingUjian));
+        when(pengawasUjianRepository.findByUjianIdsWithDosen(any())).thenReturn(List.of(oldPu));
+
+        ImportResultDTO updated = handler.proses(List.of(new ImportRow(2, Map.of(
+            "semesterAkademik", "2627",
+            "semesterSaatIni", "1",
+            "idMatkul", "IF2110",
+            "jenisUjian", "UTS",
+            "tanggal", "2026-10-19",
+            "jamMulai", "09:00",
+            "jamSelesai", "11:00",
+            "ruangan", "9012",
+            "pengawas1", "1978042002"
+        ))));
+        assertEquals(1, updated.diperbarui());
+        verify(entityManager).remove(oldPu);
+        assertEquals(1, persisted.stream().filter(PengawasUjian.class::isInstance).count());
     }
 
     private void assertTemplateHeadersAndRoundTrip(

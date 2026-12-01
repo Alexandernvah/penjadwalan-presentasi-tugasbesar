@@ -2,13 +2,16 @@ package com.unpar.scheduler.service;
 
 import com.unpar.scheduler.dto.admin.AdminSummaryDTO;
 import com.unpar.scheduler.dto.admin.MasterDataPageDTO;
+import com.unpar.scheduler.dto.jadwalmengawas.DosenRingkasDTO;
 import com.unpar.scheduler.exception.AdminException;
+import com.unpar.scheduler.model.entity.PengawasUjian;
 import com.unpar.scheduler.repository.DosenRepository;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.KuliahRepository;
 import com.unpar.scheduler.repository.MahasiswaRepository;
 import com.unpar.scheduler.repository.MataKuliahBukaRepository;
 import com.unpar.scheduler.repository.MataKuliahRepository;
+import com.unpar.scheduler.repository.PengawasUjianRepository;
 import com.unpar.scheduler.repository.UjianRepository;
 import com.unpar.scheduler.service.excel.ImportJenis;
 import jakarta.persistence.EntityManager;
@@ -20,10 +23,12 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Tampilan data master perkuliahan yang sudah tersimpan beserta ringkasan angka dan kesiapan semester aktif.
@@ -63,6 +68,7 @@ public class AdminMasterDataService {
     private final KelasRepository kelasRepository;
     private final KuliahRepository kuliahRepository;
     private final UjianRepository ujianRepository;
+    private final PengawasUjianRepository pengawasUjianRepository;
     private final SemesterAkademikResolver semesterAkademikResolver;
 
     public AdminMasterDataService(
@@ -74,6 +80,7 @@ public class AdminMasterDataService {
         KelasRepository kelasRepository,
         KuliahRepository kuliahRepository,
         UjianRepository ujianRepository,
+        PengawasUjianRepository pengawasUjianRepository,
         SemesterAkademikResolver semesterAkademikResolver
     ) {
         this.em = em;
@@ -84,6 +91,7 @@ public class AdminMasterDataService {
         this.kelasRepository = kelasRepository;
         this.kuliahRepository = kuliahRepository;
         this.ujianRepository = ujianRepository;
+        this.pengawasUjianRepository = pengawasUjianRepository;
         this.semesterAkademikResolver = semesterAkademikResolver;
     }
 
@@ -165,9 +173,45 @@ public class AdminMasterDataService {
             }
             baris.add(peta);
         }
+        if (jenis == ImportJenis.JADWAL_UJIAN && !baris.isEmpty()) {
+            perkayaPengawasUjian(baris);
+        }
 
         int totalHalaman = (int) Math.max(1, (total + ukuranAman - 1) / ukuranAman);
         return new MasterDataPageDTO(kodeHasil, spek.kolomTampil(), baris, halamanAman, ukuranAman, total, totalHalaman);
+    }
+
+    private void perkayaPengawasUjian(List<Map<String, Object>> baris) {
+        List<Integer> ujianIds = baris.stream()
+            .map(r -> r.get("idUjian") instanceof Number n ? n.intValue() : null)
+            .filter(Objects::nonNull)
+            .toList();
+        Map<Integer, List<DosenRingkasDTO>> perUjian = new HashMap<>();
+        if (!ujianIds.isEmpty()) {
+            for (PengawasUjian pu : pengawasUjianRepository.findByUjianIdsWithDosen(ujianIds)) {
+                if (pu.getUjian() == null || pu.getDosen() == null) {
+                    continue;
+                }
+                Integer idUjian = pu.getUjian().getIdUjian();
+                String nidn = pu.getDosen().getNomorIndukDosen().trim();
+                perUjian.computeIfAbsent(idUjian, k -> new ArrayList<>())
+                    .add(new DosenRingkasDTO(nidn, pu.getDosen().getNama()));
+            }
+        }
+
+        for (Map<String, Object> peta : baris) {
+            Integer idUjian = peta.get("idUjian") instanceof Number n ? n.intValue() : null;
+            List<DosenRingkasDTO> daftar = idUjian == null
+                ? List.of()
+                : perUjian.getOrDefault(idUjian, List.of());
+            peta.put("pengawas1Nidn", daftar.size() > 0 ? daftar.get(0).nidn() : null);
+            peta.put("pengawas1Nama", daftar.size() > 0 ? daftar.get(0).nama() : null);
+            peta.put("pengawas2Nidn", daftar.size() > 1 ? daftar.get(1).nidn() : null);
+            peta.put("pengawas2Nama", daftar.size() > 1 ? daftar.get(1).nama() : null);
+            peta.put("pengawas3Nidn", daftar.size() > 2 ? daftar.get(2).nidn() : null);
+            peta.put("pengawas3Nama", daftar.size() > 2 ? daftar.get(2).nama() : null);
+            peta.put("daftarPengawas", daftar);
+        }
     }
 
     private static String hitungStatusJadwal(long kelasAktif, long kuliahAktif, long ujianAktif) {
@@ -257,14 +301,17 @@ public class AdminMasterDataService {
                 "mkb.semesterAkademik DESC, mk.idMatkul, k.kodeKelas, ku.hari, ku.jamMulai"
             );
             case JADWAL_UJIAN -> new Spesifikasi(
-                List.of("semesterAkademik", "idMatkul", "jenisUjian", "tanggal", "jamMulai", "jamSelesai", "ruangan"),
+                List.of("semesterAkademik", "idMatkul", "jenisUjian", "tanggal", "jamMulai", "jamSelesai",
+                    "ruangan", "pengawas1", "pengawas2", "pengawas3"),
                 List.of("idUjian", "idMatkulBuka", "semesterAkademik", "idMatkul", "namaMatkul",
                     "jenisUjian", "tanggal", "jamMulai", "jamSelesai", "ruangan"),
                 "u.idUjian, mkb.idMatkulBuka, mkb.semesterAkademik, mk.idMatkul, mk.nama, "
                     + "u.jenisUjian, u.tanggal, u.jamMulai, u.jamSelesai, u.ruangan",
                 "Ujian u JOIN u.mataKuliahBuka mkb JOIN mkb.matakuliah mk",
                 "LOWER(mk.idMatkul) LIKE :q OR LOWER(mk.nama) LIKE :q OR LOWER(u.ruangan) LIKE :q "
-                    + "OR LOWER(u.jenisUjian) LIKE :q",
+                    + "OR LOWER(u.jenisUjian) LIKE :q "
+                    + "OR EXISTS (SELECT 1 FROM PengawasUjian pu JOIN pu.dosen pd "
+                    + "WHERE pu.ujian = u AND (LOWER(pd.nama) LIKE :q OR LOWER(pd.nomorIndukDosen) LIKE :q))",
                 "mkb.semesterAkademik",
                 "mkb.semesterAkademik DESC, u.tanggal, u.jamMulai, mk.idMatkul"
             );

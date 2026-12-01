@@ -3,12 +3,16 @@ package com.unpar.scheduler.service;
 import com.unpar.scheduler.dto.admin.AdminSummaryDTO;
 import com.unpar.scheduler.dto.admin.MasterDataPageDTO;
 import com.unpar.scheduler.exception.AdminException;
+import com.unpar.scheduler.model.entity.Dosen;
+import com.unpar.scheduler.model.entity.PengawasUjian;
+import com.unpar.scheduler.model.entity.Ujian;
 import com.unpar.scheduler.repository.DosenRepository;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.KuliahRepository;
 import com.unpar.scheduler.repository.MahasiswaRepository;
 import com.unpar.scheduler.repository.MataKuliahBukaRepository;
 import com.unpar.scheduler.repository.MataKuliahRepository;
+import com.unpar.scheduler.repository.PengawasUjianRepository;
 import com.unpar.scheduler.repository.UjianRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
@@ -55,6 +59,8 @@ class AdminMasterDataServiceTest {
     @Mock
     private UjianRepository ujianRepository;
     @Mock
+    private PengawasUjianRepository pengawasUjianRepository;
+    @Mock
     private SemesterAkademikResolver semesterAkademikResolver;
 
     private AdminMasterDataService masterDataService;
@@ -70,6 +76,7 @@ class AdminMasterDataServiceTest {
             kelasRepository,
             kuliahRepository,
             ujianRepository,
+            pengawasUjianRepository,
             semesterAkademikResolver
         );
     }
@@ -212,12 +219,20 @@ class AdminMasterDataServiceTest {
             9, 1, "26271", "IF2110", "Algoritma", "UTS", LocalDate.of(2026, 10, 19),
             LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9012"
         };
+        Ujian ujianEntity = new Ujian(9, null, "UTS", LocalDate.of(2026, 10, 19),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9012");
+        Dosen pengawas1 = new Dosen("1975031501", "Dr. Budi Santoso", null);
         when(ujianQuery.getResultList()).thenReturn(Collections.singletonList(ujianRow));
+        when(pengawasUjianRepository.findByUjianIdsWithDosen(List.of(9)))
+            .thenReturn(List.of(new PengawasUjian(ujianEntity, pengawas1)));
 
         MasterDataPageDTO ujianPage = masterDataService.daftar("jadwal-ujian", "26271", null, 1, 10);
         assertEquals(9, ujianPage.baris().get(0).get("idUjian"));
         assertEquals("UTS", ujianPage.baris().get(0).get("jenisUjian"));
         assertEquals("2026-10-19", ujianPage.baris().get(0).get("tanggal"));
+        assertEquals("1975031501", ujianPage.baris().get(0).get("pengawas1Nidn"));
+        assertEquals("Dr. Budi Santoso", ujianPage.baris().get(0).get("pengawas1Nama"));
+        assertNull(ujianPage.baris().get(0).get("pengawas2Nidn"));
 
         AdminException badSemester = assertThrows(
             AdminException.class,

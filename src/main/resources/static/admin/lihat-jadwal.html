@@ -31,12 +31,18 @@
       </button>
     </div>
 
+    <div id="ujian-subtabs" class="adm-tabs adm-subtabs hidden" role="tablist" aria-label="Jenis Ujian">
+      <button type="button" class="adm-tab-btn active" role="tab" id="subtab-btn-uts" data-jenis="UTS" aria-selected="true">
+        UTS
+      </button>
+      <button type="button" class="adm-tab-btn" role="tab" id="subtab-btn-uas" data-jenis="UAS" aria-selected="false">
+        UAS
+      </button>
+    </div>
+
     <section class="adm-card" aria-live="polite">
       <div id="kuliah-header" class="adm-schedule-header">
-        <div class="adm-room-heading">
-          <h2 id="room-header-title" class="adm-room-title">Memuat jadwal...</h2>
-          <span id="room-header-sub" class="adm-room-sub"></span>
-        </div>
+        <h2 id="room-header-title" class="adm-room-title">Jadwal Kuliah Mingguan</h2>
         <div class="adm-cal-legend" aria-label="Legenda tipe pertemuan">
           <span class="adm-legend-item"><span class="adm-legend-dot adm-legend-dot-kuliah"></span>Kuliah</span>
           <span class="adm-legend-item"><span class="adm-legend-dot adm-legend-dot-responsi"></span>Responsi</span>
@@ -44,41 +50,31 @@
         </div>
       </div>
 
-      <div id="ujian-toolbar" class="adm-toolbar hidden">
-        <div class="adm-search-box">
-          <span class="adm-search-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-          </span>
-          <label for="ujian-search-input" class="adm-sr-only">Cari jadwal ujian</label>
-          <input type="text" id="ujian-search-input" class="adm-input adm-search-input" placeholder="Cari mata kuliah atau ruangan...">
-          <button type="button" id="btn-clear-ujian-search" class="adm-search-clear hidden" aria-label="Hapus pencarian">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
-
-        <div class="adm-toolbar-filters">
-          <select id="ujian-filter-jenis" class="adm-select adm-filter-select" aria-label="Filter Jenis Ujian">
-            <option value="">Semua Jenis</option>
-            <option value="UTS">UTS</option>
-            <option value="UAS">UAS</option>
-          </select>
-          <select id="ujian-filter-ruangan" class="adm-select adm-filter-select" aria-label="Filter Ruangan Ujian">
-            <option value="">Semua Ruangan</option>
-          </select>
-        </div>
+      <div id="ujian-header" class="adm-schedule-header hidden">
+        <h2 id="ujian-header-title" class="adm-room-title">Jadwal UTS</h2>
       </div>
 
       <div id="schedule-content">
         <p class="adm-loading">Memuat jadwal...</p>
       </div>
 
-      <div id="schedule-pagination" class="adm-pagination" hidden></div>
+      <div id="ujian-table-section" class="hidden">
+        <div class="adm-table-wrap">
+          <table class="adm-table adm-exam-grid-table" id="ujian-table">
+            <thead>
+              <tr>
+                <th scope="col">Hari &amp; Tanggal</th>
+                <th scope="col">Jam</th>
+                <th scope="col">Mata Kuliah</th>
+                <th scope="col">Ruangan</th>
+                <th scope="col">Dosen Pengawas</th>
+              </tr>
+            </thead>
+            <tbody id="ujian-tbody"></tbody>
+          </table>
+        </div>
+        <div id="ujian-pagination" class="adm-pagination"></div>
+      </div>
     </section>
   </main>
 

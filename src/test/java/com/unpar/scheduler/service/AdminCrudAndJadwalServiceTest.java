@@ -21,6 +21,7 @@ import com.unpar.scheduler.model.entity.Kuliah;
 import com.unpar.scheduler.model.entity.Mahasiswa;
 import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.model.entity.MataKuliahBuka;
+import com.unpar.scheduler.model.entity.PengawasUjian;
 import com.unpar.scheduler.model.entity.Role;
 import com.unpar.scheduler.model.entity.Ujian;
 import com.unpar.scheduler.repository.AkunRepository;
@@ -57,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -441,5 +443,82 @@ class AdminCrudAndJadwalServiceTest {
         assertEquals(1, matriksUts.daftarSlot().size());
         assertEquals("IF3130", matriksUts.daftarSlot().get(0).kodeMatkul());
         assertEquals("UTS", matriksUts.daftarSlot().get(0).jenisUjian());
+    }
+
+    @Test
+    void jadwalUjianAssignsUpdatesDeletesAndRejectsDuplicateOrUnknownProctors() {
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma", (short) 4);
+        Dosen p1 = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        Dosen p2 = new Dosen("1978042002", "Ir. Widodo", null);
+        Dosen p3 = new Dosen("1982061003", "Dr. Rina Kusuma", null);
+        MataKuliahBuka mkb = new MataKuliahBuka(1, mk, "26271", p1);
+
+        when(mataKuliahBukaRepository.findByMatkulAndSemesterWithDetails("IF2110", "26271")).thenReturn(Optional.of(mkb));
+        when(ujianRepository.findByTanggalAndRuanganWithDetails(LocalDate.of(2026, 10, 20), "Ruang 9012"))
+            .thenReturn(List.of());
+        when(dosenRepository.findByNomorIndukDosen("1975031501")).thenReturn(Optional.of(p1));
+        when(dosenRepository.findByNomorIndukDosen("1978042002")).thenReturn(Optional.of(p2));
+        when(dosenRepository.findByNomorIndukDosen("1982061003")).thenReturn(Optional.of(p3));
+        when(ujianRepository.save(any(Ujian.class))).thenAnswer(inv -> {
+            Ujian u = inv.getArgument(0);
+            if (u.getIdUjian() == null) {
+                u.setIdUjian(30);
+            }
+            return u;
+        });
+
+        AdminException duplicateProctor = assertThrows(
+            AdminException.class,
+            () -> jadwalService.tambahJadwalUjian(new JadwalUjianRequestDTO(
+                null, "26271", "IF2110", "UTS", "2026-10-20", "08:00", "10:00", "Ruang 9012",
+                "1975031501", "1975031501", null
+            ))
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, duplicateProctor.getStatus());
+        verify(ujianRepository, never()).save(any());
+
+        when(dosenRepository.findByNomorIndukDosen("9999999999")).thenReturn(Optional.empty());
+        when(dosenRepository.findById("9999999999")).thenReturn(Optional.empty());
+        AdminException unknownProctor = assertThrows(
+            AdminException.class,
+            () -> jadwalService.tambahJadwalUjian(new JadwalUjianRequestDTO(
+                null, "26271", "IF2110", "UTS", "2026-10-20", "08:00", "10:00", "Ruang 9012",
+                "9999999999", null, null
+            ))
+        );
+        assertEquals(HttpStatus.NOT_FOUND, unknownProctor.getStatus());
+
+        JadwalUjianAdminDTO created = jadwalService.tambahJadwalUjian(new JadwalUjianRequestDTO(
+            null, "26271", "IF2110", "UTS", "2026-10-20", "08:00", "10:00", "Ruang 9012",
+            "1975031501", "1978042002", "1982061003"
+        ));
+        assertEquals("1975031501", created.pengawas1Nidn());
+        assertEquals("Dr. Budi Santoso", created.pengawas1Nama());
+        assertEquals("1978042002", created.pengawas2Nidn());
+        assertEquals("Ir. Widodo", created.pengawas2Nama());
+        assertEquals("1982061003", created.pengawas3Nidn());
+        assertEquals("Dr. Rina Kusuma", created.pengawas3Nama());
+        assertEquals(3, created.daftarPengawas().size());
+        verify(pengawasUjianRepository, times(3)).save(any(PengawasUjian.class));
+
+        Ujian savedUjian = new Ujian(
+            30, mkb, "UTS", LocalDate.of(2026, 10, 20),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9012"
+        );
+        when(ujianRepository.findByIdWithDetails(30)).thenReturn(Optional.of(savedUjian));
+        JadwalUjianAdminDTO updated = jadwalService.ubahJadwalUjian(30, new JadwalUjianRequestDTO(
+            null, "26271", "IF2110", "UTS", "2026-10-20", "08:00", "10:00", "Ruang 9012",
+            null, "1982061003", null
+        ));
+        verify(pengawasUjianRepository).deleteByUjian_IdUjian(30);
+        verify(pengawasUjianRepository).flush();
+        assertEquals("1982061003", updated.pengawas1Nidn());
+        assertNull(updated.pengawas2Nidn());
+        assertEquals(1, updated.daftarPengawas().size());
+
+        when(ujianRepository.findById(30)).thenReturn(Optional.of(savedUjian));
+        jadwalService.hapusJadwalUjian(30);
+        verify(pengawasUjianRepository, times(2)).deleteByUjian_IdUjian(30);
+        verify(ujianRepository).delete(savedUjian);
     }
 }

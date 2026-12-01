@@ -71,12 +71,12 @@ public class AdminJadwalController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/jadwal-ujian")
+    @PostMapping({"/jadwal-ujian", "/ujian"})
     public ResponseEntity<JadwalUjianAdminDTO> tambahJadwalUjian(@RequestBody JadwalUjianRequestDTO request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(jadwalService.tambahJadwalUjian(request));
     }
 
-    @PutMapping("/jadwal-ujian/{idUjian}")
+    @PutMapping({"/jadwal-ujian/{idUjian}", "/ujian/{idUjian}"})
     public ResponseEntity<JadwalUjianAdminDTO> ubahJadwalUjian(
         @PathVariable Integer idUjian,
         @RequestBody JadwalUjianRequestDTO request
@@ -84,7 +84,7 @@ public class AdminJadwalController {
         return ResponseEntity.ok(jadwalService.ubahJadwalUjian(idUjian, request));
     }
 
-    @DeleteMapping("/jadwal-ujian/{idUjian}")
+    @DeleteMapping({"/jadwal-ujian/{idUjian}", "/ujian/{idUjian}"})
     public ResponseEntity<Void> hapusJadwalUjian(@PathVariable Integer idUjian) {
         jadwalService.hapusJadwalUjian(idUjian);
         return ResponseEntity.noContent().build();

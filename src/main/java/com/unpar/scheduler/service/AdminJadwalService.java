@@ -8,12 +8,14 @@ import com.unpar.scheduler.dto.admin.JadwalUjianRequestDTO;
 import com.unpar.scheduler.dto.admin.KelasAdminDTO;
 import com.unpar.scheduler.dto.admin.KelasRequestDTO;
 import com.unpar.scheduler.dto.admin.SlotMatriksAdminDTO;
+import com.unpar.scheduler.dto.jadwalmengawas.DosenRingkasDTO;
 import com.unpar.scheduler.exception.AdminException;
 import com.unpar.scheduler.model.entity.Dosen;
 import com.unpar.scheduler.model.entity.Kelas;
 import com.unpar.scheduler.model.entity.Kuliah;
 import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.model.entity.MataKuliahBuka;
+import com.unpar.scheduler.model.entity.PengawasUjian;
 import com.unpar.scheduler.model.entity.Ujian;
 import com.unpar.scheduler.repository.DosenRepository;
 import com.unpar.scheduler.repository.KelasRepository;
@@ -31,10 +33,12 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 @Service
@@ -266,7 +270,10 @@ public class AdminJadwalService {
             isian.jamSelesai(),
             isian.ruangan()
         ));
-        return toUjianDto(tersimpan);
+        for (Dosen pengawas : isian.pengawas()) {
+            pengawasUjianRepository.save(new PengawasUjian(tersimpan, pengawas));
+        }
+        return toUjianDto(tersimpan, isian.pengawas());
     }
 
     @Transactional
@@ -284,7 +291,14 @@ public class AdminJadwalService {
         ujian.setJamMulai(isian.jamMulai());
         ujian.setJamSelesai(isian.jamSelesai());
         ujian.setRuangan(isian.ruangan());
-        return toUjianDto(ujianRepository.save(ujian));
+        Ujian tersimpan = ujianRepository.save(ujian);
+
+        pengawasUjianRepository.deleteByUjian_IdUjian(idUjian);
+        pengawasUjianRepository.flush();
+        for (Dosen pengawas : isian.pengawas()) {
+            pengawasUjianRepository.save(new PengawasUjian(tersimpan, pengawas));
+        }
+        return toUjianDto(tersimpan, isian.pengawas());
     }
 
     @Transactional
@@ -457,7 +471,29 @@ public class AdminJadwalService {
             }
         }
 
-        return new IsianUjian(mkb, jenisUjian, tanggal, jamMulai, jamSelesai, ruangan);
+        List<Dosen> pengawas = validasiDaftarPengawas(request.pengawas1(), request.pengawas2(), request.pengawas3());
+        return new IsianUjian(mkb, jenisUjian, tanggal, jamMulai, jamSelesai, ruangan, pengawas);
+    }
+
+    private List<Dosen> validasiDaftarPengawas(String raw1, String raw2, String raw3) {
+        String[] masukan = {raw1, raw2, raw3};
+        Set<String> unik = new LinkedHashSet<>();
+        List<Dosen> hasil = new ArrayList<>(3);
+
+        for (int i = 0; i < masukan.length; i++) {
+            String label = "Dosen pengawas " + (i + 1);
+            String nid = AdminInputValidator.identitasOpsional(masukan[i], label);
+            if (nid == null) {
+                continue;
+            }
+            if (!unik.add(nid)) {
+                throw AdminException.badRequest(
+                    "Dosen pengawas dengan nomor induk '" + nid + "' tidak boleh dipilih lebih dari satu kali pada ujian yang sama."
+                );
+            }
+            hasil.add(cariDosenWajib(nid, label));
+        }
+        return hasil;
     }
 
     private MataKuliahBuka resolveMataKuliahBuka(JadwalUjianRequestDTO request, MataKuliahBuka fallbackMkb) {
@@ -560,9 +596,12 @@ public class AdminJadwalService {
         );
     }
 
-    private static JadwalUjianAdminDTO toUjianDto(Ujian u) {
+    private static JadwalUjianAdminDTO toUjianDto(Ujian u, List<Dosen> pengawas) {
         MataKuliahBuka mkb = u.getMataKuliahBuka();
         MataKuliah mk = mkb.getMatakuliah();
+        List<DosenRingkasDTO> daftar = pengawas.stream()
+            .map(d -> new DosenRingkasDTO(d.getNomorIndukDosen().trim(), d.getNama()))
+            .toList();
         return new JadwalUjianAdminDTO(
             u.getIdUjian(),
             mkb.getIdMatkulBuka(),
@@ -573,7 +612,14 @@ public class AdminJadwalService {
             u.getTanggal().toString(),
             AdminInputValidator.formatJam(u.getJamMulai()),
             AdminInputValidator.formatJam(u.getJamSelesai()),
-            u.getRuangan().trim()
+            u.getRuangan().trim(),
+            daftar.size() > 0 ? daftar.get(0).nidn() : null,
+            daftar.size() > 0 ? daftar.get(0).nama() : null,
+            daftar.size() > 1 ? daftar.get(1).nidn() : null,
+            daftar.size() > 1 ? daftar.get(1).nama() : null,
+            daftar.size() > 2 ? daftar.get(2).nidn() : null,
+            daftar.size() > 2 ? daftar.get(2).nama() : null,
+            daftar
         );
     }
 
@@ -632,7 +678,8 @@ public class AdminJadwalService {
         LocalDate tanggal,
         LocalTime jamMulai,
         LocalTime jamSelesai,
-        String ruangan
+        String ruangan,
+        List<Dosen> pengawas
     ) {
     }
 }

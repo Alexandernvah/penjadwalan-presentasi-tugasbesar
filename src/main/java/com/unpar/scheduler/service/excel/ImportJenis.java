@@ -95,8 +95,8 @@ public enum ImportJenis {
     JADWAL_UJIAN(
         "jadwal-ujian",
         "Jadwal Ujian (UTS/UAS)",
-        "Jadwal ujian per mata kuliah buka. Dosen memilih ujian yang diawasi dari data ini.",
-        "Mata Kuliah & Kelas harus sudah diimport.",
+        "Jadwal ujian per mata kuliah buka beserta dosen pengawas (opsional).",
+        "Mata Kuliah & Kelas serta Data Dosen (jika mengisi pengawas) harus sudah diimport.",
         true,
         List.of(
             Kolom.teks("semesterAkademik", "4 digit tahun ajaran, contoh: 2627 untuk 2026/2027.", "2627"),
@@ -106,7 +106,10 @@ public enum ImportJenis {
             Kolom.tanggal("tanggal", "Tanggal ujian, format yyyy-MM-dd (dd/MM/yyyy juga diterima).", "2026-10-19"),
             Kolom.jam("jamMulai", "Jam mulai, format HH:mm.", "09:00"),
             Kolom.jam("jamSelesai", "Jam selesai (harus setelah jam mulai), format HH:mm.", "10:40"),
-            Kolom.teks("ruangan", "Ruangan ujian (maks. 20 karakter).", "9012")
+            Kolom.teks("ruangan", "Ruangan ujian (maks. 20 karakter).", "9012"),
+            Kolom.teksOpsional("pengawas1", "Nomor induk dosen pengawas 1 (opsional, tepat 10 karakter).", "1975031501"),
+            Kolom.teksOpsional("pengawas2", "Nomor induk dosen pengawas 2 (opsional, tepat 10 karakter).", "1978042002"),
+            Kolom.teksOpsional("pengawas3", "Nomor induk dosen pengawas 3 (opsional, tepat 10 karakter).", "1982061003")
         )
     );
 
