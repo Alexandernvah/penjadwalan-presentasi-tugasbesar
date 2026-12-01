@@ -51,12 +51,13 @@
 
   const state = {
     tab: 'kelas',
+    loadedTab: '',
     semester: '',
     kodeSemesterAktif: '',
     semesterOptions: [],
     q: '',
     page: 1,
-    pageSize: 10,
+    pageSize: 4,
     jenisMap: {},
     file: null,
     uploading: false,
@@ -487,8 +488,9 @@
       return tr;
     }
 
+    const matkulLabel = displayOrDash(String(row.namaMatkul || '').trim() || row.idMatkul);
+
     if (state.tab === 'jadwal-kuliah') {
-      const matkulLabel = (row.idMatkul || '') + (row.namaMatkul ? ' - ' + row.namaMatkul : '');
       const kelasTd = el('td', 'adm-col-center');
       kelasTd.appendChild(el('span', 'admin-cell-kelas', displayOrDash(row.kodeKelas)));
       const hariLabel = (NAMA_HARI[row.hari] || 'Hari ' + row.hari) + ', ' + formatJamRentang(row.jamMulai, row.jamSelesai);
@@ -497,7 +499,7 @@
 
       tr.append(
         el('td', 'adm-col-center adm-nowrap', formatSemesterDisplay(row.semesterAkademik)),
-        el('td', null, displayOrDash(matkulLabel)),
+        el('td', null, matkulLabel),
         kelasTd,
         el('td', null, hariLabel),
         el('td', null, displayOrDash(row.ruangan)),
@@ -508,7 +510,6 @@
       return tr;
     }
 
-    const matkulUjian = (row.idMatkul || '') + (row.namaMatkul ? ' - ' + row.namaMatkul : '');
     const jenisTd = el('td', 'adm-col-center');
     const isUas = String(row.jenisUjian || '').toUpperCase() === 'UAS';
     jenisTd.appendChild(el('span', 'adm-badge ' + (isUas ? 'adm-badge-warning' : 'adm-badge-primary'),
@@ -516,7 +517,7 @@
 
     tr.append(
       el('td', 'adm-col-center adm-nowrap', formatSemesterDisplay(row.semesterAkademik)),
-      el('td', null, displayOrDash(matkulUjian)),
+      el('td', null, matkulLabel),
       jenisTd,
       el('td', 'adm-col-center', displayOrDash(row.tanggal)),
       el('td', null, formatJamRentang(row.jamMulai, row.jamSelesai)),
@@ -544,13 +545,14 @@
 
   function renderPagination(pageData) {
     portal.clear(dom.pagination);
-    const total = Number(pageData.totalBaris || 0);
     const current = Number(pageData.halaman || 1);
     const totalPages = Math.max(1, Number(pageData.totalHalaman || 1));
 
-    if (totalPages <= 1 && total === 0) {
+    if (totalPages <= 1) {
+      dom.pagination.hidden = true;
       return;
     }
+    dom.pagination.hidden = false;
 
     const controls = el('div', 'adm-pagination-controls');
     const prevBtn = el('button', 'adm-page-btn');
@@ -601,13 +603,21 @@
     const tab = activeTab();
     renderTableHeaders();
     const colSpan = dom.thead.querySelectorAll('th').length || 1;
+    const keepExistingRows = state.loadedTab === tab.key
+      && dom.tbody.children.length > 0
+      && !dom.tbody.querySelector('.adm-table-empty');
 
-    portal.clear(dom.tbody);
-    const loadingRow = el('tr');
-    const loadingTd = el('td', 'adm-table-empty', 'Memuat data...');
-    loadingTd.colSpan = colSpan;
-    loadingRow.appendChild(loadingTd);
-    dom.tbody.appendChild(loadingRow);
+    if (keepExistingRows) {
+      dom.tbody.classList.add('is-loading');
+    } else {
+      dom.tbody.classList.remove('is-loading');
+      portal.clear(dom.tbody);
+      const loadingRow = el('tr');
+      const loadingTd = el('td', 'adm-table-empty', 'Memuat data...');
+      loadingTd.colSpan = colSpan;
+      loadingRow.appendChild(loadingTd);
+      dom.tbody.appendChild(loadingRow);
+    }
 
     const params = new URLSearchParams({
       halaman: String(state.page),
@@ -620,6 +630,13 @@
       const data = await portal.apiFetch('/api/admin/master-data/' + tab.masterEndpoint + '?' + params.toString());
       if (token !== state.loadToken) return;
 
+      const totalPages = Math.max(1, Number(data.totalHalaman || 1));
+      if (state.page > totalPages && (!data.baris || !data.baris.length)) {
+        state.page = totalPages;
+        return loadTable();
+      }
+
+      dom.tbody.classList.remove('is-loading');
       portal.clear(dom.tbody);
       if (!data.baris || !data.baris.length) {
         const emptyRow = el('tr');
@@ -633,9 +650,11 @@
           dom.tbody.appendChild(renderRowCells(row));
         });
       }
+      state.loadedTab = tab.key;
       renderPagination(data);
     } catch (err) {
       if (token !== state.loadToken) return;
+      dom.tbody.classList.remove('is-loading');
       portal.clear(dom.tbody);
       const errRow = el('tr');
       const errTd = el('td', 'adm-table-empty text-danger', portal.errorMessage(err));
@@ -643,6 +662,7 @@
       errRow.appendChild(errTd);
       dom.tbody.appendChild(errRow);
       portal.clear(dom.pagination);
+      dom.pagination.hidden = true;
     }
   }
 

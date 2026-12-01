@@ -1053,9 +1053,19 @@
 
 .adm-table-wrap {
   width: 100%;
+  min-height: 296px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
   overflow-x: auto;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
+}
+
+.adm-table tbody.is-loading {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
 }
 
 .adm-table {
@@ -1203,11 +1213,12 @@
 
 .adm-pagination {
   display: flex;
+  justify-content: center;
   align-items: center;
-  justify-content: flex-end;
-  padding-top: 16px;
+  padding-top: 18px;
 }
 
+.adm-pagination[hidden],
 .adm-pagination:empty {
   display: none;
 }
@@ -1438,7 +1449,8 @@ input[type="text"].adm-search-input,
   .adm-page-num,
   .adm-dropzone,
   .adm-toast,
-  .adm-toast-leave {
+  .adm-toast-leave,
+  .adm-table tbody.is-loading {
     animation: none;
     transition: none;
   }
