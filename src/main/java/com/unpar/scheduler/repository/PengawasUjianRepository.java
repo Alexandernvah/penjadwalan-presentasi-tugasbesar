@@ -77,4 +77,8 @@ public interface PengawasUjianRepository extends JpaRepository<PengawasUjian, Pe
         ORDER BY d.nama ASC
         """)
     List<PengawasUjian> findByUjianIdWithDosen(@Param("idUjian") Integer idUjian);
+
+    boolean existsByDosen_NomorIndukDosen(String nomorIndukDosen);
+
+    void deleteByUjian_IdUjian(Integer idUjian);
 }

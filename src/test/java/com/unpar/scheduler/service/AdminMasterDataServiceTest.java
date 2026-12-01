@@ -1,0 +1,227 @@
+package com.unpar.scheduler.service;
+
+import com.unpar.scheduler.dto.admin.AdminSummaryDTO;
+import com.unpar.scheduler.dto.admin.MasterDataPageDTO;
+import com.unpar.scheduler.exception.AdminException;
+import com.unpar.scheduler.repository.DosenRepository;
+import com.unpar.scheduler.repository.KelasRepository;
+import com.unpar.scheduler.repository.KuliahRepository;
+import com.unpar.scheduler.repository.MahasiswaRepository;
+import com.unpar.scheduler.repository.MataKuliahBukaRepository;
+import com.unpar.scheduler.repository.MataKuliahRepository;
+import com.unpar.scheduler.repository.UjianRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class AdminMasterDataServiceTest {
+
+    @Mock
+    private EntityManager em;
+    @Mock
+    private DosenRepository dosenRepository;
+    @Mock
+    private MahasiswaRepository mahasiswaRepository;
+    @Mock
+    private MataKuliahRepository mataKuliahRepository;
+    @Mock
+    private MataKuliahBukaRepository mataKuliahBukaRepository;
+    @Mock
+    private KelasRepository kelasRepository;
+    @Mock
+    private KuliahRepository kuliahRepository;
+    @Mock
+    private UjianRepository ujianRepository;
+    @Mock
+    private SemesterAkademikResolver semesterAkademikResolver;
+
+    private AdminMasterDataService masterDataService;
+
+    @BeforeEach
+    void setUp() {
+        masterDataService = new AdminMasterDataService(
+            em,
+            dosenRepository,
+            mahasiswaRepository,
+            mataKuliahRepository,
+            mataKuliahBukaRepository,
+            kelasRepository,
+            kuliahRepository,
+            ujianRepository,
+            semesterAkademikResolver
+        );
+    }
+
+    @Test
+    void ringkasanWhenNoActiveSemesterReturnsBelumDiinput() {
+        when(mataKuliahBukaRepository.findDistinctSemester()).thenReturn(List.of());
+        when(semesterAkademikResolver.resolveActiveSemester()).thenReturn(Optional.empty());
+        when(dosenRepository.count()).thenReturn(5L);
+        when(mahasiswaRepository.count()).thenReturn(9L);
+        when(mataKuliahRepository.count()).thenReturn(5L);
+
+        AdminSummaryDTO summary = masterDataService.ringkasan();
+
+        assertNull(summary.kodeSemesterAktif());
+        assertEquals("Semester Belum Tersedia", summary.labelSemesterAktif());
+        assertEquals(0L, summary.kelasSemesterAktif());
+        assertEquals(0L, summary.kuliahSemesterAktif());
+        assertEquals(0L, summary.ujianSemesterAktif());
+        assertEquals(AdminMasterDataService.STATUS_BELUM_DIINPUT, summary.statusJadwalSemester());
+    }
+
+    @Test
+    void ringkasanWhenActiveSemesterHasZeroSchedulesReturnsBelumDiinput() {
+        when(mataKuliahBukaRepository.findDistinctSemester()).thenReturn(List.of("26271"));
+        when(semesterAkademikResolver.resolveActiveSemester()).thenReturn(Optional.of("26271"));
+        when(kelasRepository.countBySemester("26271")).thenReturn(0L);
+        when(kuliahRepository.countBySemester("26271")).thenReturn(0L);
+        when(ujianRepository.countBySemester("26271")).thenReturn(0L);
+
+        AdminSummaryDTO summary = masterDataService.ringkasan();
+
+        assertEquals("26271", summary.kodeSemesterAktif());
+        assertEquals("Semester Ganjil 2026/2027", summary.labelSemesterAktif());
+        assertEquals(AdminMasterDataService.STATUS_BELUM_DIINPUT, summary.statusJadwalSemester());
+    }
+
+    @Test
+    void ringkasanWhenOnlyKelasAndKuliahExistReturnsSebagian() {
+        when(mataKuliahBukaRepository.findDistinctSemester()).thenReturn(List.of("26271", "25261"));
+        when(semesterAkademikResolver.resolveActiveSemester()).thenReturn(Optional.of("26271"));
+        when(kelasRepository.countBySemester("26271")).thenReturn(4L);
+        when(kuliahRepository.countBySemester("26271")).thenReturn(6L);
+        when(ujianRepository.countBySemester("26271")).thenReturn(0L);
+
+        AdminSummaryDTO summary = masterDataService.ringkasan();
+
+        assertEquals("26271", summary.kodeSemesterAktif());
+        assertEquals(4L, summary.kelasSemesterAktif());
+        assertEquals(6L, summary.kuliahSemesterAktif());
+        assertEquals(0L, summary.ujianSemesterAktif());
+        assertEquals(AdminMasterDataService.STATUS_SEBAGIAN, summary.statusJadwalSemester());
+    }
+
+    @Test
+    void ringkasanWhenKelasKuliahAndUjianAllExistReturnsLengkap() {
+        when(mataKuliahBukaRepository.findDistinctSemester()).thenReturn(List.of("26271 "));
+        when(semesterAkademikResolver.resolveActiveSemester()).thenReturn(Optional.of("26271"));
+        when(dosenRepository.count()).thenReturn(5L);
+        when(mahasiswaRepository.count()).thenReturn(9L);
+        when(mataKuliahRepository.count()).thenReturn(5L);
+        when(kelasRepository.count()).thenReturn(7L);
+        when(kuliahRepository.count()).thenReturn(7L);
+        when(ujianRepository.count()).thenReturn(10L);
+        when(kelasRepository.countBySemester("26271")).thenReturn(4L);
+        when(kuliahRepository.countBySemester("26271")).thenReturn(4L);
+        when(ujianRepository.countBySemester("26271")).thenReturn(6L);
+
+        AdminSummaryDTO summary = masterDataService.ringkasan();
+
+        assertEquals(List.of("26271"), summary.semesterTersedia());
+        assertEquals("26271", summary.kodeSemesterAktif());
+        assertEquals("Semester Ganjil 2026/2027", summary.labelSemesterAktif());
+        assertEquals(4L, summary.kelasSemesterAktif());
+        assertEquals(4L, summary.kuliahSemesterAktif());
+        assertEquals(6L, summary.ujianSemesterAktif());
+        assertEquals(AdminMasterDataService.STATUS_LENGKAP, summary.statusJadwalSemester());
+    }
+
+    @Test
+    void daftarKelasAndJadwalExposePrimaryKeysAndRawFieldsInRowMap() {
+        Query countQuery = mock(Query.class);
+        Query dataQuery = mock(Query.class);
+        when(em.createQuery(startsWith("SELECT COUNT(*)"))).thenReturn(countQuery);
+        when(em.createQuery(startsWith("SELECT ku.idKuliah"))).thenReturn(dataQuery);
+        when(countQuery.setParameter(anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(countQuery);
+        when(dataQuery.setParameter(anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(dataQuery);
+        when(dataQuery.setFirstResult(anyInt())).thenReturn(dataQuery);
+        when(dataQuery.setMaxResults(anyInt())).thenReturn(dataQuery);
+        when(countQuery.getSingleResult()).thenReturn(1L);
+
+        Object[] row = new Object[]{
+            55, 101, "26271", "IF2110", "Algoritma dan Struktur Data", "A ",
+            "1975031501", "Dr. Budi Santoso", (short) 2,
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Lab Komputer 1", "KULIAH"
+        };
+        when(dataQuery.getResultList()).thenReturn(Collections.singletonList(row));
+
+        MasterDataPageDTO page = masterDataService.daftar("jadwal-kuliah", "26271", "", 1, 10);
+
+        assertEquals("jadwal-kuliah", page.jenis());
+        assertEquals(1, page.baris().size());
+        Map<String, Object> item = page.baris().get(0);
+        assertEquals(55, item.get("idKuliah"));
+        assertEquals(101, item.get("idKelas"));
+        assertEquals("26271", item.get("semesterAkademik"));
+        assertEquals("IF2110", item.get("idMatkul"));
+        assertEquals("A", item.get("kodeKelas"));
+        assertEquals("1975031501", item.get("nomorIndukPengajar"));
+        assertEquals((short) 2, item.get("hari"));
+        assertEquals("08:00", item.get("jamMulai"));
+        assertEquals("10:00", item.get("jamSelesai"));
+        assertEquals("Lab Komputer 1", item.get("ruangan"));
+        assertEquals("KULIAH", item.get("tipePertemuan"));
+    }
+
+    @Test
+    void daftarKelasAliasAndJadwalUjianExposeIdsAndRejectInvalidSemester() {
+        Query countQuery = mock(Query.class);
+        Query kelasQuery = mock(Query.class);
+        Query ujianQuery = mock(Query.class);
+        when(em.createQuery(startsWith("SELECT COUNT(*)"))).thenReturn(countQuery);
+        when(em.createQuery(startsWith("SELECT k.idKelas"))).thenReturn(kelasQuery);
+        when(em.createQuery(startsWith("SELECT u.idUjian"))).thenReturn(ujianQuery);
+        when(countQuery.getSingleResult()).thenReturn(1L);
+
+        Object[] kelasRow = new Object[]{
+            101, 1, "26271", "IF2110", "Algoritma", "1975031501", "Dr. Budi", "A", "1978042002", "Ir. Widodo"
+        };
+        when(kelasQuery.getResultList()).thenReturn(Collections.singletonList(kelasRow));
+
+        MasterDataPageDTO kelasPage = masterDataService.daftar("kelas", "26271", null, 1, 10);
+        assertEquals("kelas", kelasPage.jenis());
+        assertEquals(101, kelasPage.baris().get(0).get("idKelas"));
+        assertEquals("1975031501", kelasPage.baris().get(0).get("nomorIndukKoordinator"));
+        assertEquals("1978042002", kelasPage.baris().get(0).get("nomorIndukPenanggungJawab"));
+
+        Object[] ujianRow = new Object[]{
+            9, 1, "26271", "IF2110", "Algoritma", "UTS", LocalDate.of(2026, 10, 19),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9012"
+        };
+        when(ujianQuery.getResultList()).thenReturn(Collections.singletonList(ujianRow));
+
+        MasterDataPageDTO ujianPage = masterDataService.daftar("jadwal-ujian", "26271", null, 1, 10);
+        assertEquals(9, ujianPage.baris().get(0).get("idUjian"));
+        assertEquals("UTS", ujianPage.baris().get(0).get("jenisUjian"));
+        assertEquals("2026-10-19", ujianPage.baris().get(0).get("tanggal"));
+
+        AdminException badSemester = assertThrows(
+            AdminException.class,
+            () -> masterDataService.daftar("kelas", "2026A", null, 1, 10)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, badSemester.getStatus());
+    }
+}

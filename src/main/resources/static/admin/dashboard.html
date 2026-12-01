@@ -3,162 +3,97 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Pengelolaan Data Master Perkuliahan Admin - Tubes Scheduler">
-  <title>Pengelolaan Data - Admin Tubes Scheduler</title>
+  <meta name="description" content="Dashboard Admin - Sistem Penjadwalan Presentasi Tugas Besar UNPAR">
+  <title>Dashboard Admin - Informatika UNPAR</title>
   <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/dosen.css">
   <link rel="stylesheet" href="../css/admin.css">
 </head>
 <body data-required-role="ADMIN">
-  <!-- Admin Navigation Bar -->
-  <header class="navbar">
-    <div class="container navbar-container">
-      <a href="dashboard.html" class="navbar-brand">
-        <span>Tubes Scheduler</span>
-        <span class="navbar-brand-badge">Admin</span>
-      </a>
-
-      <nav aria-label="Main Navigation">
-        <ul class="navbar-nav">
-          <li><a href="dashboard.html" class="nav-link active">Import Data Master</a></li>
-          <li><a href="akun.html" class="nav-link">Kelola Akun</a></li>
-        </ul>
-      </nav>
-
-      <div class="user-profile-menu">
-        <div class="user-info">
-          <span id="current-user-name" class="user-name">Administrator</span>
-          <span id="current-user-role" class="user-role-label">Admin</span>
-        </div>
-        <button type="button" id="btn-admin-logout" class="btn btn-secondary btn-sm">Keluar</button>
-      </div>
-    </div>
-  </header>
-
-  <main class="container flex-1 mt-4 mb-4">
-    <div class="page-header">
-      <div>
-        <h1 class="page-title">Import Data Master Perkuliahan</h1>
-        <p class="page-subtitle">Unggah data dosen, mahasiswa, mata kuliah, kelas, jadwal kuliah, dan jadwal ujian dari berkas Excel.</p>
-      </div>
+  <main class="dosen-content" id="main-content">
+    <div class="adm-page-header">
+      <h1 class="adm-page-title">Dashboard Admin</h1>
+      <span class="adm-semester-badge" id="admin-semester-badge" aria-live="polite">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="16" y1="2" x2="16" y2="6"></line>
+          <line x1="8" y1="2" x2="8" y2="6"></line>
+          <line x1="3" y1="10" x2="21" y2="10"></line>
+        </svg>
+        <span id="admin-semester-label">Memuat semester...</span>
+      </span>
     </div>
 
-    <!-- Notifikasi umum (gagal memuat data, dsb.) -->
-    <div id="admin-notification-alert" class="alert alert-info hidden" role="alert"></div>
+    <div id="page-banner" class="adm-banner"></div>
 
-    <!-- Ringkasan data tersimpan -->
-    <section class="admin-stats-grid" aria-label="Ringkasan Data">
-      <article class="stat-card">
-        <div class="stat-icon-wrapper stat-icon-blue" aria-hidden="true">👨‍🏫</div>
-        <div><div id="stat-total-dosen" class="stat-value">–</div><div class="stat-label">Dosen</div></div>
-      </article>
-      <article class="stat-card">
-        <div class="stat-icon-wrapper stat-icon-emerald" aria-hidden="true">🎓</div>
-        <div><div id="stat-total-mahasiswa" class="stat-value">–</div><div class="stat-label">Mahasiswa</div></div>
-      </article>
-      <article class="stat-card">
-        <div class="stat-icon-wrapper stat-icon-amber" aria-hidden="true">📚</div>
-        <div><div id="stat-total-matkul" class="stat-value">–</div><div class="stat-label">Mata Kuliah</div></div>
-      </article>
-      <article class="stat-card">
-        <div class="stat-icon-wrapper stat-icon-purple" aria-hidden="true">🏫</div>
-        <div><div id="stat-total-kelas" class="stat-value">–</div><div class="stat-label">Kelas Dibuka</div></div>
-      </article>
-      <article class="stat-card">
-        <div class="stat-icon-wrapper stat-icon-blue" aria-hidden="true">🗓️</div>
-        <div><div id="stat-total-kuliah" class="stat-value">–</div><div class="stat-label">Sesi Jadwal Kuliah</div></div>
-      </article>
-      <article class="stat-card">
-        <div class="stat-icon-wrapper stat-icon-emerald" aria-hidden="true">📝</div>
-        <div><div id="stat-total-ujian" class="stat-value">–</div><div class="stat-label">Jadwal Ujian</div></div>
-      </article>
+    <section class="adm-card" aria-labelledby="status-jadwal-title">
+      <div class="adm-card-header">
+        <h2 class="adm-card-title" id="status-jadwal-title">Status Jadwal Mata Kuliah</h2>
+        <span class="adm-status-pill" id="admin-status-pill">Memuat...</span>
+      </div>
+      <div id="admin-status-body" aria-live="polite">
+        <p class="adm-loading">Memuat status jadwal...</p>
+      </div>
     </section>
 
-    <!-- Pilih jenis data -->
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">Jenis Data</h2>
-          <p class="card-subtitle">Satu berkas Excel untuk satu jenis data. Ikuti urutan dari kiri ke kanan bila basis data masih kosong.</p>
-        </div>
+    <section aria-labelledby="ringkasan-title">
+      <h2 class="adm-section-title" id="ringkasan-title">Ringkasan Data Sistem</h2>
+      <div class="adm-metrics-grid">
+        <a class="adm-metric-card" href="/admin/data-master.html?tab=dosen">
+          <span class="adm-metric-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><polyline points="17 11 19 13 23 9"></polyline></svg>
+          </span>
+          <span>
+            <span class="adm-metric-value" data-metric="totalDosen">-</span>
+            <span class="adm-metric-label">Dosen</span>
+          </span>
+        </a>
+        <a class="adm-metric-card" href="/admin/data-master.html?tab=mahasiswa">
+          <span class="adm-metric-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
+          </span>
+          <span>
+            <span class="adm-metric-value" data-metric="totalMahasiswa">-</span>
+            <span class="adm-metric-label">Mahasiswa</span>
+          </span>
+        </a>
+        <a class="adm-metric-card" href="/admin/data-master.html?tab=mata-kuliah">
+          <span class="adm-metric-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+          </span>
+          <span>
+            <span class="adm-metric-value" data-metric="totalMataKuliah">-</span>
+            <span class="adm-metric-label">Mata Kuliah</span>
+          </span>
+        </a>
+        <a class="adm-metric-card" href="/admin/data-jadwal.html?tab=kelas">
+          <span class="adm-metric-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+          </span>
+          <span>
+            <span class="adm-metric-value" data-metric="totalKelas">-</span>
+            <span class="adm-metric-label">Kelas Dibuka</span>
+          </span>
+        </a>
+        <a class="adm-metric-card" href="/admin/data-jadwal.html?tab=jadwal-kuliah">
+          <span class="adm-metric-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          </span>
+          <span>
+            <span class="adm-metric-value" data-metric="totalJadwalKuliah">-</span>
+            <span class="adm-metric-label">Sesi Jadwal Kuliah</span>
+          </span>
+        </a>
+        <a class="adm-metric-card" href="/admin/data-jadwal.html?tab=jadwal-ujian">
+          <span class="adm-metric-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+          </span>
+          <span>
+            <span class="adm-metric-value" data-metric="totalJadwalUjian">-</span>
+            <span class="adm-metric-label">Jadwal Ujian</span>
+          </span>
+        </a>
       </div>
-      <div id="jenis-tabs" class="tabs-nav import-tabs" role="tablist" aria-label="Jenis data import"></div>
-      <div id="jenis-info" class="jenis-info"></div>
-    </section>
-
-    <!-- Import -->
-    <section id="section-upload" class="card">
-      <div class="card-header">
-        <div>
-          <h2 id="upload-title" class="card-title">Unggah Berkas Excel (.xlsx)</h2>
-          <p class="card-subtitle">Format kolom harus sama persis dengan template. Maksimal 25 MB.</p>
-        </div>
-        <button type="button" id="btn-download-template" class="btn btn-secondary btn-sm">Unduh Template Excel</button>
-      </div>
-
-      <form id="excel-upload-form" novalidate>
-        <div class="dropzone-container" id="excel-dropzone">
-          <input
-            type="file"
-            id="excel-file-input"
-            name="file"
-            class="dropzone-file-input"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            aria-label="Pilih berkas Excel"
-          >
-          <div class="dropzone-icon" aria-hidden="true">📥</div>
-          <p class="dropzone-title">Seret &amp; letakkan berkas Excel (.xlsx) ke sini</p>
-          <p class="dropzone-hint">atau klik area ini untuk memilih berkas dari komputer</p>
-        </div>
-
-        <div id="file-preview-card" class="selected-file-preview hidden">
-          <div class="file-info">
-            <span aria-hidden="true">📄</span>
-            <div>
-              <div id="file-preview-name" class="file-name">-</div>
-              <div id="file-preview-size" class="file-size">-</div>
-            </div>
-          </div>
-          <button type="button" id="btn-remove-file" class="btn btn-secondary btn-sm">Hapus Berkas</button>
-        </div>
-
-        <div class="card-footer">
-          <button type="submit" id="btn-submit-upload" class="btn btn-primary" disabled>Proses &amp; Simpan Data</button>
-        </div>
-      </form>
-
-      <!-- Hasil import: sukses atau daftar kesalahan -->
-      <div id="import-result" class="import-result hidden" role="status" aria-live="polite"></div>
-    </section>
-
-    <!-- Data tersimpan -->
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2 id="data-title" class="card-title">Data Tersimpan</h2>
-          <p class="card-subtitle">Daftar data master yang sudah tersimpan di basis data.</p>
-        </div>
-      </div>
-
-      <div class="table-toolbar">
-        <div class="search-input-group">
-          <span class="search-icon-placeholder" aria-hidden="true">🔍</span>
-          <input type="text" id="data-search-input" class="form-control" placeholder="Cari data..." aria-label="Cari data">
-        </div>
-        <div id="data-filter-semester" class="d-flex align-center gap-2 hidden">
-          <label for="data-semester-select" class="form-label mb-2">Semester:</label>
-          <select id="data-semester-select" class="form-control"></select>
-        </div>
-      </div>
-
-      <div class="table-responsive">
-        <table class="table">
-          <thead><tr id="data-thead-row"></tr></thead>
-          <tbody id="data-tbody">
-            <tr><td class="text-center text-muted">Memuat data...</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div id="data-pagination" class="pagination-bar"></div>
     </section>
   </main>
 

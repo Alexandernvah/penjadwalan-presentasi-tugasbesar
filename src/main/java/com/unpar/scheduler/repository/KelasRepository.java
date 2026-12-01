@@ -63,4 +63,19 @@ public interface KelasRepository extends JpaRepository<Kelas, Integer> {
         + "LEFT JOIN FETCH k.penanggungJawab "
         + "WHERE mkb.semesterAkademik IN :semesters")
     List<Kelas> findAllWithMatkulBySemesterIn(@Param("semesters") Collection<String> semesters);
+
+    @Query("SELECT COUNT(k) FROM Kelas k WHERE TRIM(k.mataKuliahBuka.semesterAkademik) = :semester")
+    long countBySemester(@Param("semester") String semester);
+
+    boolean existsByPenanggungJawab_NomorIndukDosen(String nomorIndukDosen);
+
+    boolean existsByMataKuliahBuka_IdMatkulBukaAndKodeKelasIgnoreCase(Integer idMatkulBuka, String kodeKelas);
+
+    boolean existsByMataKuliahBuka_IdMatkulBukaAndKodeKelasIgnoreCaseAndIdKelasNot(
+        Integer idMatkulBuka,
+        String kodeKelas,
+        Integer idKelas
+    );
+
+    boolean existsByMataKuliahBuka_IdMatkulBukaAndIdKelasNot(Integer idMatkulBuka, Integer idKelas);
 }

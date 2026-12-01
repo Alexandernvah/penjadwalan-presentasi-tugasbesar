@@ -28,4 +28,7 @@ public interface MahasiswaRepository extends JpaRepository<Mahasiswa, String> {
 
     @Query("SELECT m FROM Mahasiswa m JOIN FETCH m.akun WHERE m.npm IN :npm")
     List<Mahasiswa> findAllWithAkunByNpmIn(@Param("npm") Collection<String> npm);
+
+    @Query("SELECT m FROM Mahasiswa m JOIN FETCH m.akun WHERE TRIM(m.npm) = :npm")
+    Optional<Mahasiswa> findByIdWithAkun(@Param("npm") String npm);
 }

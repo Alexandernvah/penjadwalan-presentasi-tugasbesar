@@ -52,4 +52,8 @@ public interface PesertaKelasRepository extends JpaRepository<PesertaKelas, Inte
     Optional<String> findLatestSemesterByMahasiswaNpm(@Param("npm") String npm);
 
     boolean existsByMahasiswa_NpmAndKelas_IdKelas(String npm, Integer idKelas);
+
+    boolean existsByMahasiswa_Npm(String npm);
+
+    boolean existsByKelas_IdKelas(Integer idKelas);
 }

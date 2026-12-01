@@ -16,6 +16,7 @@ public interface AnggotaKelompokRepository extends JpaRepository<AnggotaKelompok
     List<AnggotaKelompok> findByKelas_IdKelas(Integer idKelas);
     void deleteByKelompok_IdKelompok(Integer idKelompok);
     boolean existsByMahasiswa_NpmAndKelas_IdKelas(String npm, Integer idKelas);
+    boolean existsByMahasiswa_Npm(String npm);
     Optional<AnggotaKelompok> findByMahasiswa_NpmAndKelompok_IdKelompok(String npm, Integer idKelompok);
     long countByKelompok_IdKelompok(Integer idKelompok);
 

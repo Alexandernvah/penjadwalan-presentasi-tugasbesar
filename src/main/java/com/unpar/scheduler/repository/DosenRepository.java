@@ -20,4 +20,7 @@ public interface DosenRepository extends JpaRepository<Dosen, String> {
 
     @Query("SELECT d FROM Dosen d JOIN FETCH d.akun WHERE d.nomorIndukDosen IN :nid")
     List<Dosen> findAllWithAkunByNomorIndukDosenIn(@Param("nid") Collection<String> nid);
+
+    @Query("SELECT d FROM Dosen d JOIN FETCH d.akun WHERE TRIM(d.nomorIndukDosen) = :nid")
+    Optional<Dosen> findByIdWithAkun(@Param("nid") String nid);
 }

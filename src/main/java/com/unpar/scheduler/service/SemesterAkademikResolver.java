@@ -23,6 +23,10 @@ public class SemesterAkademikResolver {
         this.pesertaKelasRepository = pesertaKelasRepository;
     }
 
+    public Optional<String> resolveActiveSemester() {
+        return normalize(kelasRepository.findLatestSemesterOverall());
+    }
+
     public Optional<String> resolveActiveSemesterForMahasiswa(String npm) {
         if (npm != null && !npm.isBlank()) {
             Optional<String> enrolled = normalize(pesertaKelasRepository.findLatestSemesterByMahasiswaNpm(npm.trim()));
@@ -30,7 +34,7 @@ public class SemesterAkademikResolver {
                 return enrolled;
             }
         }
-        return normalize(kelasRepository.findLatestSemesterOverall());
+        return resolveActiveSemester();
     }
 
     // Mendukung kode YY1YY2T (mis. 26271 -> 2026/2027) dan YYYYT (mis. 20261 -> 2026/2027).

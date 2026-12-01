@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface MataKuliahBukaRepository extends JpaRepository<MataKuliahBuka, Integer> {
@@ -20,4 +21,23 @@ public interface MataKuliahBukaRepository extends JpaRepository<MataKuliahBuka, 
 
     @Query("SELECT DISTINCT mkb.semesterAkademik FROM MataKuliahBuka mkb ORDER BY mkb.semesterAkademik DESC")
     List<String> findDistinctSemester();
+
+    @Query("SELECT mkb FROM MataKuliahBuka mkb "
+        + "JOIN FETCH mkb.matakuliah mk "
+        + "JOIN FETCH mkb.koordinator "
+        + "WHERE mkb.idMatkulBuka = :idMatkulBuka")
+    Optional<MataKuliahBuka> findByIdWithDetails(@Param("idMatkulBuka") Integer idMatkulBuka);
+
+    @Query("SELECT mkb FROM MataKuliahBuka mkb "
+        + "JOIN FETCH mkb.matakuliah mk "
+        + "JOIN FETCH mkb.koordinator "
+        + "WHERE UPPER(mk.idMatkul) = UPPER(:idMatkul) AND TRIM(mkb.semesterAkademik) = :semester")
+    Optional<MataKuliahBuka> findByMatkulAndSemesterWithDetails(
+        @Param("idMatkul") String idMatkul,
+        @Param("semester") String semester
+    );
+
+    boolean existsByKoordinator_NomorIndukDosen(String nomorIndukDosen);
+
+    boolean existsByMatakuliah_IdMatkul(String idMatkul);
 }
