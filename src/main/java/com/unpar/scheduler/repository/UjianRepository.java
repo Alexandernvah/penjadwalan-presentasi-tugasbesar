@@ -70,4 +70,7 @@ public interface UjianRepository extends JpaRepository<Ujian, Integer> {
         @Param("endDate") LocalDate endDate,
         @Param("matkulBukaIds") Collection<Integer> matkulBukaIds
     );
+
+    @Query("SELECT u FROM Ujian u JOIN FETCH u.mataKuliahBuka WHERE u.mataKuliahBuka.idMatkulBuka IN :ids")
+    List<Ujian> findAllByIdMatkulBukaIn(@Param("ids") Collection<Integer> ids);
 }
