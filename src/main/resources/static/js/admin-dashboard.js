@@ -121,7 +121,10 @@
     portal.clearBanner(banner);
     try {
       const summary = await portal.apiFetch('/api/admin/master-data/ringkasan');
-      portal.showSemester(summary.labelSemesterAktif);
+      const semesterText = summary.kodeSemesterAktif
+        ? 'Semester ' + portal.formatSemesterLabel(summary.kodeSemesterAktif)
+        : null;
+      portal.showSemester(semesterText);
       renderStatus(summary);
       renderMetrics(summary);
     } catch (err) {

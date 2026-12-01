@@ -55,20 +55,17 @@ public enum ImportJenis {
 
     MATA_KULIAH_BUKA(
         "mata-kuliah-buka",
-        "Mata Kuliah Buka & Kelas",
+        "Mata Kuliah & Kelas",
         "Mata kuliah yang dibuka pada suatu semester beserta kelasnya (satu baris per kelas). "
             + "Semester baru disimpan terpisah; data semester sebelumnya tidak tertimpa.",
         "Data Dosen dan Mata Kuliah harus sudah diimport.",
         true,
         List.of(
-            Kolom.teks("semesterAkademik",
-                "5 digit: 2 digit tahun awal + 2 digit tahun akhir + 1 digit jenis (1 = Ganjil, 2 = Genap). "
-                    + "Contoh 25261 = Ganjil 2025/2026.", "25261"),
-            Kolom.teks("idMatkul", "Kode mata kuliah yang sudah terdaftar.", "AIF233101"),
-            Kolom.teks("nomorIndukKoordinator", "Nomor induk dosen koordinator yang sudah terdaftar.", "1975031501"),
-            Kolom.teks("kodeKelas", "Kode kelas, maks. 5 karakter huruf/angka.", "A"),
-            Kolom.teksOpsional("nomorIndukPenanggungJawab",
-                "Dosen penanggung jawab kelas. Kosong = mengikuti koordinator.", "1975031501")
+            Kolom.teks("semesterAkademik", "4 digit tahun ajaran, contoh: 2627 untuk 2026/2027.", "2627"),
+            Kolom.teks("semesterSaatIni", "Jenis semester: 1 = Ganjil, 2 = Genap.", "1"),
+            Kolom.teks("idMatkul", "Kode mata kuliah yang sudah terdaftar.", "IF2110"),
+            Kolom.teks("nomorIndukDosen", "Nomor induk dosen yang sudah terdaftar.", "1975031501"),
+            Kolom.teks("kodeKelas", "Kode kelas, maks. 5 karakter huruf/angka.", "A")
         )
     ),
 
@@ -76,11 +73,12 @@ public enum ImportJenis {
         "jadwal-kuliah",
         "Jadwal Kuliah Reguler",
         "Jadwal pertemuan kuliah reguler per kelas pada semester berjalan.",
-        "Mata Kuliah Buka & Kelas serta Data Dosen harus sudah diimport.",
+        "Mata Kuliah & Kelas serta Data Dosen harus sudah diimport.",
         true,
         List.of(
-            Kolom.teks("semesterAkademik", "Semester kelas (format 5 digit, mis. 25261).", "25261"),
-            Kolom.teks("idMatkul", "Kode mata kuliah.", "AIF233101"),
+            Kolom.teks("semesterAkademik", "4 digit tahun ajaran, contoh: 2627 untuk 2026/2027.", "2627"),
+            Kolom.teks("semesterSaatIni", "Jenis semester: 1 = Ganjil, 2 = Genap, 3 = Pendek.", "1"),
+            Kolom.teks("idMatkul", "Kode mata kuliah.", "IF2110"),
             Kolom.teks("kodeKelas", "Kode kelas yang sudah terdaftar pada mata kuliah buka.", "A"),
             Kolom.teks("nomorIndukPengajar", "Nomor induk dosen pengajar sesi ini.", "1975031501"),
             Kolom.pilihan("hari", "1 = Senin sampai 7 = Minggu (nama hari Senin-Minggu juga diterima).", "1",
@@ -88,7 +86,7 @@ public enum ImportJenis {
             Kolom.jam("jamMulai", "Jam mulai, format HH:mm.", "08:00"),
             Kolom.jam("jamSelesai", "Jam selesai (harus setelah jam mulai), format HH:mm.", "09:40"),
             Kolom.teks("ruangan", "Ruangan (maks. 20 karakter).", "9012"),
-            Kolom.teks("tipePertemuan", "Teori, Praktikum, Responsi, dll. (maks. 20 karakter).", "Teori")
+            Kolom.teks("tipePertemuan", "KULIAH, PRAKTIKUM, RESPONSI, dll. (maks. 20 karakter).", "KULIAH")
         )
     ),
 
@@ -96,13 +94,14 @@ public enum ImportJenis {
         "jadwal-ujian",
         "Jadwal Ujian (UTS/UAS)",
         "Jadwal ujian per mata kuliah buka. Dosen memilih ujian yang diawasi dari data ini.",
-        "Mata Kuliah Buka & Kelas harus sudah diimport.",
+        "Mata Kuliah & Kelas harus sudah diimport.",
         true,
         List.of(
-            Kolom.teks("semesterAkademik", "Semester mata kuliah buka (format 5 digit, mis. 25261).", "25261"),
-            Kolom.teks("idMatkul", "Kode mata kuliah.", "AIF233101"),
+            Kolom.teks("semesterAkademik", "4 digit tahun ajaran, contoh: 2627 untuk 2026/2027.", "2627"),
+            Kolom.teks("semesterSaatIni", "Jenis semester: 1 = Ganjil, 2 = Genap, 3 = Pendek.", "1"),
+            Kolom.teks("idMatkul", "Kode mata kuliah.", "IF2110"),
             Kolom.pilihan("jenisUjian", "UTS atau UAS.", "UTS", List.of("UTS", "UAS")),
-            Kolom.tanggal("tanggal", "Tanggal ujian, format yyyy-MM-dd (dd/MM/yyyy juga diterima).", "2025-10-14"),
+            Kolom.tanggal("tanggal", "Tanggal ujian, format yyyy-MM-dd (dd/MM/yyyy juga diterima).", "2026-10-19"),
             Kolom.jam("jamMulai", "Jam mulai, format HH:mm.", "09:00"),
             Kolom.jam("jamSelesai", "Jam selesai (harus setelah jam mulai), format HH:mm.", "10:40"),
             Kolom.teks("ruangan", "Ruangan ujian (maks. 20 karakter).", "9012")

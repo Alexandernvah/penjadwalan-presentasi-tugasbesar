@@ -21,12 +21,13 @@
   const TABS = {
     kelas: {
       key: 'kelas',
-      title: '1. Mata Kuliah Buka & Kelas',
+      title: '1. Mata Kuliah & Kelas',
+      importLabel: 'Mata Kuliah & Kelas',
       importJenis: 'mata-kuliah-buka',
       masterEndpoint: 'kelas',
       crudPath: '/api/admin/kelas',
-      tableTitle: 'Daftar Mata Kuliah Buka & Kelas',
-      searchPlaceholder: 'Cari kode/nama mata kuliah, kelas, atau koordinator...'
+      tableTitle: 'Daftar Mata Kuliah & Kelas',
+      searchPlaceholder: 'Cari kode, mata kuliah, kelas, atau dosen...'
     },
     'jadwal-kuliah': {
       key: 'jadwal-kuliah',
@@ -35,7 +36,7 @@
       masterEndpoint: 'jadwal-kuliah',
       crudPath: '/api/admin/jadwal-kuliah',
       tableTitle: 'Daftar Jadwal Kuliah Reguler',
-      searchPlaceholder: 'Cari mata kuliah, kelas, dosen pengajar, atau ruangan...'
+      searchPlaceholder: 'Cari mata kuliah, kelas, dosen, atau ruangan...'
     },
     'jadwal-ujian': {
       key: 'jadwal-ujian',
@@ -44,7 +45,7 @@
       masterEndpoint: 'jadwal-ujian',
       crudPath: '/api/admin/jadwal-ujian',
       tableTitle: 'Daftar Jadwal Ujian (UTS / UAS)',
-      searchPlaceholder: 'Cari mata kuliah, jenis ujian (UTS/UAS), atau ruangan...'
+      searchPlaceholder: 'Cari mata kuliah, jenis ujian, atau ruangan...'
     }
   };
 
@@ -52,6 +53,7 @@
     tab: 'kelas',
     semester: '',
     kodeSemesterAktif: '',
+    semesterOptions: [],
     q: '',
     page: 1,
     pageSize: 10,
@@ -68,7 +70,6 @@
     semesterSelect: document.getElementById('filter-semester'),
     tabButtons: Array.from(document.querySelectorAll('.adm-tab-btn[data-tab]')),
     importTitle: document.getElementById('import-tab-title'),
-    importDesc: document.getElementById('import-tab-desc'),
     prereqText: document.getElementById('import-prereq-text'),
     btnTemplate: document.getElementById('btn-download-template'),
     btnToggleSpec: document.getElementById('btn-toggle-spec'),
@@ -84,9 +85,9 @@
     btnUploadSubmit: document.getElementById('btn-upload-submit'),
     importFeedback: document.getElementById('import-feedback'),
     tableTitle: document.getElementById('table-title'),
-    countBadge: document.getElementById('table-count-badge'),
     btnAddManual: document.getElementById('btn-add-manual'),
     searchInput: document.getElementById('table-search-input'),
+    btnClearSearch: document.getElementById('btn-clear-search'),
     thead: document.getElementById('data-table-head'),
     tbody: document.getElementById('data-table-body'),
     pagination: document.getElementById('table-pagination')
@@ -117,35 +118,94 @@
     return value === null || value === undefined || value === '' ? '-' : String(value);
   }
 
-  async function loadSummary(preserveSelection) {
-    const summary = await portal.apiFetch('/api/admin/master-data/ringkasan');
-    portal.showSemester(summary.labelSemesterAktif);
-    state.kodeSemesterAktif = summary.kodeSemesterAktif || '';
+  function formatSemesterDisplay(kode) {
+    return portal.formatSemesterLabel(kode) || '-';
+  }
 
-    const options = [];
-    const seen = {};
-    if (summary.kodeSemesterAktif) {
-      seen[summary.kodeSemesterAktif] = true;
-      options.push(summary.kodeSemesterAktif);
+  function deduplicateSemesterOptions(codes, preferredCode) {
+    const ordered = [];
+    const seenCode = {};
+    function pushCode(raw) {
+      const clean = String(raw || '').trim();
+      if (clean && !seenCode[clean]) {
+        seenCode[clean] = true;
+        ordered.push(clean);
+      }
     }
-    (summary.semesterTersedia || []).forEach(function (sem) {
-      if (sem && !seen[sem]) {
-        seen[sem] = true;
-        options.push(sem);
+
+    pushCode(preferredCode);
+    pushCode(state.kodeSemesterAktif);
+    codes.forEach(pushCode);
+
+    const byLabel = {};
+    ordered.forEach(function (code) {
+      const label = portal.formatSemesterLabel(code);
+      if (label && !byLabel[label]) {
+        byLabel[label] = code;
       }
     });
 
+    return Object.keys(byLabel)
+      .map(function (label) { return { value: byLabel[label], label: label }; })
+      .sort(function (a, b) { return b.label.localeCompare(a.label); });
+  }
+
+  function buildModalSemesterOptions(selectedCode, includeFutureTerms) {
+    const codes = state.semesterOptions.slice();
+    if (selectedCode) codes.push(selectedCode);
+
+    if (includeFutureTerms || !codes.length) {
+      const anchor = codes.find(function (c) { return /^\d{5}$/.test(String(c || '').trim()); });
+      const baseStart = anchor ? Number(String(anchor).trim().slice(0, 2)) : (new Date().getFullYear() % 100);
+      [baseStart, (baseStart + 1) % 100].forEach(function (yy) {
+        const nextYy = (yy + 1) % 100;
+        const prefix = String(yy).padStart(2, '0') + String(nextYy).padStart(2, '0');
+        codes.push(prefix + '1');
+      });
+    }
+
+    return deduplicateSemesterOptions(codes, selectedCode);
+  }
+
+  async function loadSummary(preserveSelection) {
+    const summary = await portal.apiFetch('/api/admin/master-data/ringkasan');
+    state.kodeSemesterAktif = summary.kodeSemesterAktif ? String(summary.kodeSemesterAktif).trim() : '';
+    const headerSemesterText = state.kodeSemesterAktif
+      ? 'Semester ' + portal.formatSemesterLabel(state.kodeSemesterAktif)
+      : null;
+    portal.showSemester(headerSemesterText);
+
+    const rawCodes = [];
+    const seenCode = {};
+    if (state.kodeSemesterAktif) {
+      seenCode[state.kodeSemesterAktif] = true;
+      rawCodes.push(state.kodeSemesterAktif);
+    }
+    (summary.semesterTersedia || []).forEach(function (sem) {
+      const clean = String(sem || '').trim();
+      if (clean && !seenCode[clean]) {
+        seenCode[clean] = true;
+        rawCodes.push(clean);
+      }
+    });
+    state.semesterOptions = rawCodes;
+
     const previousValue = preserveSelection ? dom.semesterSelect.value : null;
+    const preferredCode = preserveSelection && previousValue ? previousValue : state.kodeSemesterAktif;
+    const filterOpts = deduplicateSemesterOptions(rawCodes, preferredCode);
+
     portal.clear(dom.semesterSelect);
     dom.semesterSelect.add(new Option('Semua Semester', ''));
-    options.forEach(function (sem) {
-      dom.semesterSelect.add(new Option(sem, sem));
+    filterOpts.forEach(function (opt) {
+      dom.semesterSelect.add(new Option(opt.label, opt.value));
     });
 
-    if (preserveSelection && (previousValue === '' || seen[previousValue])) {
+    const visibleValues = {};
+    filterOpts.forEach(function (opt) { visibleValues[opt.value] = true; });
+    if (preserveSelection && (previousValue === '' || visibleValues[previousValue])) {
       state.semester = previousValue;
     } else if (!preserveSelection) {
-      state.semester = state.kodeSemesterAktif || '';
+      state.semester = visibleValues[state.kodeSemesterAktif] ? state.kodeSemesterAktif : '';
     } else {
       state.semester = '';
     }
@@ -164,8 +224,7 @@
   function renderImportMetadata() {
     const tab = activeTab();
     const meta = state.jenisMap[tab.importJenis];
-    dom.importTitle.textContent = 'Import Excel: ' + (meta ? meta.label : tab.title);
-    dom.importDesc.textContent = meta ? meta.deskripsi : 'Unggah berkas Excel (.xlsx) sesuai format template.';
+    dom.importTitle.textContent = 'Import Excel: ' + (tab.importLabel || (meta ? meta.label : tab.title));
     dom.prereqText.textContent = meta && meta.prasyarat ? meta.prasyarat : 'Tidak ada.';
 
     portal.clear(dom.specTbody);
@@ -173,11 +232,10 @@
     cols.forEach(function (col) {
       const tr = el('tr');
       const nameTd = el('td');
-      nameTd.appendChild(el('code', 'adm-code-pill', col.nama));
+      nameTd.appendChild(el('span', 'adm-spec-col-name', col.nama));
 
       const reqTd = el('td');
-      reqTd.appendChild(el('span', 'adm-badge ' + (col.wajib ? 'adm-badge-danger' : 'adm-badge-neutral'),
-        col.wajib ? 'Wajib' : 'Opsional'));
+      reqTd.appendChild(el('span', 'adm-spec-req', col.wajib ? 'Wajib' : 'Opsional'));
 
       const exTd = el('td', null, col.contoh || '-');
       const descText = col.keterangan + (col.pilihan && col.pilihan.length ? ' (' + col.pilihan.join(' / ') + ')' : '');
@@ -206,12 +264,12 @@
     if (!file) return;
     if (!/\.xlsx$/i.test(file.name)) {
       clearSelectedFile();
-      renderImportError({ message: 'Format berkas tidak didukung. Gunakan berkas Excel (.xlsx).', errors: [] });
+      renderImportError({ message: 'Format file harus .xlsx.', errors: [] });
       return;
     }
     if (file.size > MAKS_FILE_BYTES) {
       clearSelectedFile();
-      renderImportError({ message: 'Ukuran berkas melebihi batas maksimum 25 MB.', errors: [] });
+      renderImportError({ message: 'Ukuran file maksimal 25 MB.', errors: [] });
       return;
     }
     state.file = file;
@@ -251,7 +309,7 @@
     const head = el('div', 'adm-feedback-head');
     head.append(portal.icon('warning'), el('span', null, 'Import Gagal - Tidak ada data yang disimpan'));
 
-    const msg = el('div', null, (detail && detail.message) || 'Terjadi kesalahan saat memproses berkas Excel.');
+    const msg = el('div', null, (detail && detail.message) || 'Terjadi kesalahan saat memproses file Excel.');
     box.append(head, msg);
 
     const errors = detail && Array.isArray(detail.errors)
@@ -286,7 +344,7 @@
       const total = Number((detail && detail.totalError) || errors.length);
       if (total > errors.length) {
         box.appendChild(el('div', 'adm-feedback-note',
-          'Menampilkan ' + errors.length + ' dari ' + portal.formatAngka(total) + ' kesalahan. Perbaiki berkas lalu unggah ulang.'));
+          'Menampilkan ' + errors.length + ' dari ' + portal.formatAngka(total) + ' kesalahan. Perbaiki file lalu unggah ulang.'));
       }
     }
 
@@ -350,17 +408,41 @@
     }
   }
 
+  const TABLE_COLUMNS = {
+    kelas: [
+      { label: 'Semester', align: 'adm-col-center adm-nowrap' },
+      { label: 'Kode MK', align: 'adm-col-center' },
+      { label: 'Nama Mata Kuliah', align: null },
+      { label: 'Kelas', align: 'adm-col-center' },
+      { label: 'Dosen', align: null },
+      { label: 'Aksi', align: 'adm-col-actions' }
+    ],
+    'jadwal-kuliah': [
+      { label: 'Semester', align: 'adm-col-center adm-nowrap' },
+      { label: 'Mata Kuliah', align: null },
+      { label: 'Kelas', align: 'adm-col-center' },
+      { label: 'Hari & Jam', align: null },
+      { label: 'Ruangan', align: null },
+      { label: 'Tipe', align: 'adm-col-center' },
+      { label: 'Dosen Pengajar', align: null },
+      { label: 'Aksi', align: 'adm-col-actions' }
+    ],
+    'jadwal-ujian': [
+      { label: 'Semester', align: 'adm-col-center adm-nowrap' },
+      { label: 'Mata Kuliah', align: null },
+      { label: 'Jenis', align: 'adm-col-center' },
+      { label: 'Tanggal', align: 'adm-col-center' },
+      { label: 'Jam', align: null },
+      { label: 'Ruangan', align: null },
+      { label: 'Aksi', align: 'adm-col-actions' }
+    ]
+  };
+
   function renderTableHeaders() {
     portal.clear(dom.thead);
     const tr = el('tr');
-    const headers = state.tab === 'kelas'
-      ? ['Semester', 'Kode MK', 'Nama Mata Kuliah', 'Kelas', 'Koordinator', 'Penanggung Jawab', 'Aksi']
-      : (state.tab === 'jadwal-kuliah'
-        ? ['Semester', 'Mata Kuliah', 'Kelas', 'Hari & Jam', 'Ruangan', 'Tipe', 'Dosen Pengajar', 'Aksi']
-        : ['Semester', 'Mata Kuliah', 'Jenis', 'Tanggal', 'Jam', 'Ruangan', 'Aksi']);
-
-    headers.forEach(function (label, index) {
-      const th = el('th', index === headers.length - 1 ? 'adm-table-col-actions' : null, label);
+    (TABLE_COLUMNS[state.tab] || []).forEach(function (col) {
+      const th = el('th', col.align, col.label);
       th.scope = 'col';
       tr.appendChild(th);
     });
@@ -368,7 +450,7 @@
   }
 
   function buildRowActions(row) {
-    const td = el('td', 'adm-table-col-actions');
+    const td = el('td', 'adm-col-actions');
     const group = el('div', 'adm-row-actions');
 
     const editBtn = el('button', 'adm-action-btn');
@@ -389,21 +471,17 @@
   function renderRowCells(row) {
     const tr = el('tr');
     if (state.tab === 'kelas') {
-      const pjText = row.namaPenanggungJawab
-        ? row.namaPenanggungJawab
-        : (row.nomorIndukPenanggungJawab ? row.nomorIndukPenanggungJawab : 'Mengikuti Koordinator');
-      const kodeTd = el('td');
-      kodeTd.appendChild(el('code', 'adm-code-pill', displayOrDash(row.idMatkul)));
-      const kelasTd = el('td');
-      kelasTd.appendChild(el('span', 'adm-badge adm-badge-primary', displayOrDash(row.kodeKelas)));
+      const kodeTd = el('td', 'adm-col-center');
+      kodeTd.appendChild(el('span', 'admin-cell-kode', displayOrDash(row.idMatkul)));
+      const kelasTd = el('td', 'adm-col-center');
+      kelasTd.appendChild(el('span', 'admin-cell-kelas', displayOrDash(row.kodeKelas)));
 
       tr.append(
-        el('td', null, displayOrDash(row.semesterAkademik)),
+        el('td', 'adm-col-center adm-nowrap', formatSemesterDisplay(row.semesterAkademik)),
         kodeTd,
         el('td', null, displayOrDash(row.namaMatkul)),
         kelasTd,
         el('td', null, displayOrDash(row.namaKoordinator || row.nomorIndukKoordinator)),
-        el('td', null, pjText),
         buildRowActions(row)
       );
       return tr;
@@ -411,14 +489,14 @@
 
     if (state.tab === 'jadwal-kuliah') {
       const matkulLabel = (row.idMatkul || '') + (row.namaMatkul ? ' - ' + row.namaMatkul : '');
-      const kelasTd = el('td');
-      kelasTd.appendChild(el('span', 'adm-badge adm-badge-primary', displayOrDash(row.kodeKelas)));
+      const kelasTd = el('td', 'adm-col-center');
+      kelasTd.appendChild(el('span', 'admin-cell-kelas', displayOrDash(row.kodeKelas)));
       const hariLabel = (NAMA_HARI[row.hari] || 'Hari ' + row.hari) + ', ' + formatJamRentang(row.jamMulai, row.jamSelesai);
-      const tipeTd = el('td');
+      const tipeTd = el('td', 'adm-col-center');
       tipeTd.appendChild(el('span', 'adm-badge adm-badge-neutral', displayOrDash(row.tipePertemuan)));
 
       tr.append(
-        el('td', null, displayOrDash(row.semesterAkademik)),
+        el('td', 'adm-col-center adm-nowrap', formatSemesterDisplay(row.semesterAkademik)),
         el('td', null, displayOrDash(matkulLabel)),
         kelasTd,
         el('td', null, hariLabel),
@@ -431,21 +509,37 @@
     }
 
     const matkulUjian = (row.idMatkul || '') + (row.namaMatkul ? ' - ' + row.namaMatkul : '');
-    const jenisTd = el('td');
+    const jenisTd = el('td', 'adm-col-center');
     const isUas = String(row.jenisUjian || '').toUpperCase() === 'UAS';
     jenisTd.appendChild(el('span', 'adm-badge ' + (isUas ? 'adm-badge-warning' : 'adm-badge-primary'),
       displayOrDash(row.jenisUjian)));
 
     tr.append(
-      el('td', null, displayOrDash(row.semesterAkademik)),
+      el('td', 'adm-col-center adm-nowrap', formatSemesterDisplay(row.semesterAkademik)),
       el('td', null, displayOrDash(matkulUjian)),
       jenisTd,
-      el('td', null, displayOrDash(row.tanggal)),
+      el('td', 'adm-col-center', displayOrDash(row.tanggal)),
       el('td', null, formatJamRentang(row.jamMulai, row.jamSelesai)),
       el('td', null, displayOrDash(row.ruangan)),
       buildRowActions(row)
     );
     return tr;
+  }
+
+  function buildPageNumbers(current, totalPages) {
+    if (totalPages <= 5) {
+      const list = [];
+      for (let i = 1; i <= totalPages; i++) list.push(i);
+      return list;
+    }
+    const items = [1];
+    const start = Math.max(2, current - 1);
+    const end = Math.min(totalPages - 1, current + 1);
+    if (start > 2) items.push('...');
+    for (let i = start; i <= end; i++) items.push(i);
+    if (end < totalPages - 1) items.push('...');
+    items.push(totalPages);
+    return items;
   }
 
   function renderPagination(pageData) {
@@ -454,13 +548,12 @@
     const current = Number(pageData.halaman || 1);
     const totalPages = Math.max(1, Number(pageData.totalHalaman || 1));
 
-    dom.pagination.appendChild(
-      el('span', 'adm-pagination-info',
-        portal.formatAngka(total) + ' data | Halaman ' + current + ' dari ' + totalPages)
-    );
+    if (totalPages <= 1 && total === 0) {
+      return;
+    }
 
-    const buttons = el('div', 'adm-pagination-buttons');
-    const prevBtn = el('button', 'adm-btn adm-btn-neutral adm-btn-sm');
+    const controls = el('div', 'adm-pagination-controls');
+    const prevBtn = el('button', 'adm-page-btn');
     prevBtn.type = 'button';
     prevBtn.disabled = current <= 1;
     prevBtn.append(portal.icon('chevronLeft'), el('span', null, 'Sebelumnya'));
@@ -468,10 +561,29 @@
       state.page = current - 1;
       loadTable();
     });
+    controls.appendChild(prevBtn);
 
-    const pageLabel = el('span', 'adm-pagination-info', 'Halaman ' + current + ' dari ' + totalPages);
+    buildPageNumbers(current, totalPages).forEach(function (item) {
+      if (item === '...') {
+        controls.appendChild(el('span', 'adm-page-ellipsis', '...'));
+        return;
+      }
+      const isCurrent = item === current;
+      const pageBtn = el('button', 'adm-page-num' + (isCurrent ? ' active' : ''), String(item));
+      pageBtn.type = 'button';
+      if (isCurrent) {
+        pageBtn.setAttribute('aria-current', 'page');
+        pageBtn.disabled = true;
+      } else {
+        pageBtn.addEventListener('click', function () {
+          state.page = item;
+          loadTable();
+        });
+      }
+      controls.appendChild(pageBtn);
+    });
 
-    const nextBtn = el('button', 'adm-btn adm-btn-neutral adm-btn-sm');
+    const nextBtn = el('button', 'adm-page-btn');
     nextBtn.type = 'button';
     nextBtn.disabled = current >= totalPages;
     nextBtn.append(el('span', null, 'Berikutnya'), portal.icon('chevronRight'));
@@ -479,9 +591,9 @@
       state.page = current + 1;
       loadTable();
     });
+    controls.appendChild(nextBtn);
 
-    buttons.append(prevBtn, pageLabel, nextBtn);
-    dom.pagination.appendChild(buttons);
+    dom.pagination.appendChild(controls);
   }
 
   async function loadTable() {
@@ -508,7 +620,6 @@
       const data = await portal.apiFetch('/api/admin/master-data/' + tab.masterEndpoint + '?' + params.toString());
       if (token !== state.loadToken) return;
 
-      dom.countBadge.textContent = portal.formatAngka(data.totalBaris) + ' data';
       portal.clear(dom.tbody);
       if (!data.baris || !data.baris.length) {
         const emptyRow = el('tr');
@@ -525,7 +636,6 @@
       renderPagination(data);
     } catch (err) {
       if (token !== state.loadToken) return;
-      dom.countBadge.textContent = '0 data';
       portal.clear(dom.tbody);
       const errRow = el('tr');
       const errTd = el('td', 'adm-table-empty text-danger', portal.errorMessage(err));
@@ -626,7 +736,10 @@
 
   function buildKelasForm(row, matkulList, dosenList) {
     const isEdit = Boolean(row);
-    const defaultSem = isEdit ? (row.semesterAkademik || '') : (state.semester || state.kodeSemesterAktif || '');
+    const semesterOpts = buildModalSemesterOptions(isEdit ? row.semesterAkademik : '', true);
+    const defaultSem = isEdit
+      ? (row.semesterAkademik || '')
+      : (state.semester || state.kodeSemesterAktif || (semesterOpts[0] ? semesterOpts[0].value : ''));
     const dosenOpts = dosenList.map(function (d) {
       return { value: d.nomorIndukDosen, label: d.nomorIndukDosen + ' - ' + d.nama };
     });
@@ -634,44 +747,39 @@
       return { value: m.idMatkul, label: m.idMatkul + ' - ' + m.nama };
     });
 
-    const semInput = createInput('fld-kelas-semester', 'text', defaultSem, {
-      maxlength: 5,
-      placeholder: 'Contoh: 26271',
-      disabled: isEdit
-    });
+    const semSelect = createSelect('fld-kelas-semester', semesterOpts, defaultSem, 'Pilih Semester');
+    if (isEdit) semSelect.disabled = true;
+
     const matkulSelect = createSelect('fld-kelas-matkul', matkulOpts, isEdit ? row.idMatkul : '', '-- Pilih Mata Kuliah --');
     if (isEdit) matkulSelect.disabled = true;
 
     const koorSelect = createSelect('fld-kelas-koordinator', dosenOpts,
-      isEdit ? row.nomorIndukKoordinator : '', '-- Pilih Dosen Koordinator --');
+      isEdit ? row.nomorIndukKoordinator : '', 'Pilih Dosen');
     const kodeKelasInput = createInput('fld-kelas-kode', 'text', isEdit ? row.kodeKelas : '', {
       maxlength: 5,
       placeholder: 'Contoh: A'
     });
-    const pjSelect = createSelect('fld-kelas-pj', dosenOpts,
-      isEdit ? (row.nomorIndukPenanggungJawab || '') : '', '-- Sama dengan Koordinator / Opsional --');
 
     const grid = el('div', 'adm-form-grid');
     grid.append(
-      createFieldGroup('Semester Akademik', semInput, { required: !isEdit, hint: 'Format 5 digit, mis. 26271' }),
+      createFieldGroup('Semester Akademik', semSelect, { required: !isEdit }),
       createFieldGroup('Kode Kelas', kodeKelasInput, { required: true, hint: 'Maksimal 5 karakter huruf/angka' }),
       createFieldGroup('Mata Kuliah', matkulSelect, { required: !isEdit, full: true }),
-      createFieldGroup('Dosen Koordinator', koorSelect, { required: true, full: true }),
-      createFieldGroup('Penanggung Jawab Kelas', pjSelect, { full: true })
+      createFieldGroup('Dosen', koorSelect, { required: true, full: true })
     );
 
     return {
       grid: grid,
       collect: function () {
-        const semester = semInput.value.trim();
+        const semester = semSelect.value.trim();
         const idMatkul = matkulSelect.value;
         const koordinator = koorSelect.value;
         const kodeKelas = kodeKelasInput.value.trim().toUpperCase();
-        if (!isEdit && !/^\d{5}$/.test(semester)) {
-          return { error: 'Semester akademik wajib 5 digit angka (contoh: 26271).' };
+        if (!isEdit && !semester) {
+          return { error: 'Semester akademik wajib dipilih.' };
         }
         if (!isEdit && !idMatkul) return { error: 'Mata kuliah wajib dipilih.' };
-        if (!koordinator) return { error: 'Dosen koordinator wajib dipilih.' };
+        if (!koordinator) return { error: 'Dosen wajib dipilih.' };
         if (!kodeKelas) return { error: 'Kode kelas wajib diisi.' };
         return {
           url: isEdit ? '/api/admin/kelas/' + row.idKelas : '/api/admin/kelas',
@@ -681,7 +789,7 @@
             idMatkul: idMatkul,
             nomorIndukKoordinator: koordinator,
             kodeKelas: kodeKelas,
-            nomorIndukPenanggungJawab: pjSelect.value || null
+            nomorIndukPenanggungJawab: null
           }
         };
       }
@@ -693,7 +801,7 @@
     const kelasOpts = kelasList.map(function (k) {
       return {
         value: String(k.idKelas),
-        label: k.semesterAkademik + ' | ' + k.idMatkul + ' - ' + k.namaMatkul + ' (Kelas ' + k.kodeKelas + ')'
+        label: formatSemesterDisplay(k.semesterAkademik) + ' | ' + k.idMatkul + ' - ' + k.namaMatkul + ' (Kelas ' + k.kodeKelas + ')'
       };
     });
     const dosenOpts = dosenList.map(function (d) {
@@ -763,15 +871,15 @@
 
   function buildUjianForm(row, matkulList) {
     const isEdit = Boolean(row);
-    const defaultSem = isEdit ? (row.semesterAkademik || '') : (state.semester || state.kodeSemesterAktif || '');
+    const semesterOpts = buildModalSemesterOptions(isEdit ? row.semesterAkademik : '', false);
+    const defaultSem = isEdit
+      ? (row.semesterAkademik || '')
+      : (state.semester || state.kodeSemesterAktif || (semesterOpts[0] ? semesterOpts[0].value : ''));
     const matkulOpts = matkulList.map(function (m) {
       return { value: m.idMatkul, label: m.idMatkul + ' - ' + m.nama };
     });
 
-    const semInput = createInput('fld-ujian-semester', 'text', defaultSem, {
-      maxlength: 5,
-      placeholder: 'Contoh: 26271'
-    });
+    const semSelect = createSelect('fld-ujian-semester', semesterOpts, defaultSem, 'Pilih Semester');
     const matkulSelect = createSelect('fld-ujian-matkul', matkulOpts, isEdit ? row.idMatkul : '', '-- Pilih Mata Kuliah --');
     const jenisSelect = createSelect('fld-ujian-jenis', [
       { value: 'UTS', label: 'UTS' },
@@ -787,7 +895,7 @@
 
     const grid = el('div', 'adm-form-grid');
     grid.append(
-      createFieldGroup('Semester Akademik', semInput, { required: true, hint: 'Mata kuliah harus sudah dibuka di semester ini' }),
+      createFieldGroup('Semester Akademik', semSelect, { required: true, hint: 'Mata kuliah harus sudah dibuka pada semester ini' }),
       createFieldGroup('Jenis Ujian', jenisSelect, { required: true }),
       createFieldGroup('Mata Kuliah', matkulSelect, { required: true, full: true }),
       createFieldGroup('Tanggal Ujian', tanggalInput, { required: true }),
@@ -799,14 +907,14 @@
     return {
       grid: grid,
       collect: function () {
-        const semester = semInput.value.trim();
+        const semester = semSelect.value.trim();
         const idMatkul = matkulSelect.value;
         const jenis = jenisSelect.value;
         const tanggal = tanggalInput.value;
         const jamMulai = jamMulaiInput.value;
         const jamSelesai = jamSelesaiInput.value;
         const ruangan = ruanganInput.value.trim();
-        if (!/^\d{5}$/.test(semester)) return { error: 'Semester akademik wajib 5 digit angka (contoh: 26271).' };
+        if (!semester) return { error: 'Semester akademik wajib dipilih.' };
         if (!idMatkul) return { error: 'Mata kuliah wajib dipilih.' };
         if (!tanggal) return { error: 'Tanggal ujian wajib diisi.' };
         if (!jamMulai || !jamSelesai) return { error: 'Jam mulai dan jam selesai wajib diisi.' };
@@ -919,7 +1027,7 @@
     let targetLabel;
     let deleteUrl;
     if (state.tab === 'kelas') {
-      targetLabel = 'kelas ' + row.idMatkul + ' - ' + row.kodeKelas + ' (' + row.semesterAkademik + ')';
+      targetLabel = 'kelas ' + row.idMatkul + ' - ' + row.kodeKelas + ' (' + formatSemesterDisplay(row.semesterAkademik) + ')';
       deleteUrl = '/api/admin/kelas/' + row.idKelas;
     } else if (state.tab === 'jadwal-kuliah') {
       targetLabel = 'jadwal kuliah ' + row.idMatkul + ' Kelas ' + row.kodeKelas + ' (' + formatJamRentang(row.jamMulai, row.jamSelesai) + ')';
@@ -947,12 +1055,17 @@
     }
   }
 
+  function syncSearchClearVisibility() {
+    dom.btnClearSearch.classList.toggle('hidden', !dom.searchInput.value);
+  }
+
   function switchTab(tabKey, skipHistory) {
     if (!TABS[tabKey] || state.uploading) return;
     state.tab = tabKey;
     state.q = '';
     state.page = 1;
     dom.searchInput.value = '';
+    syncSearchClearVisibility();
     dom.searchInput.placeholder = activeTab().searchPlaceholder;
     dom.tableTitle.textContent = activeTab().tableTitle;
 
@@ -980,7 +1093,11 @@
     dom.semesterSelect.addEventListener('change', function () {
       state.semester = dom.semesterSelect.value;
       state.page = 1;
+      state.cache.kelasBySemester = {};
       loadTable();
+      if (state.tab === 'jadwal-kuliah') {
+        getKelasOptions(state.semester).catch(function () {});
+      }
     });
 
     dom.btnTemplate.addEventListener('click', downloadTemplate);
@@ -1007,11 +1124,23 @@
 
     dom.uploadForm.addEventListener('submit', submitUpload);
     dom.btnAddManual.addEventListener('click', function () { openCrudModal(null); });
-    dom.searchInput.addEventListener('input', portal.debounce(function () {
+    const debouncedSearch = portal.debounce(function () {
       state.q = dom.searchInput.value;
       state.page = 1;
       loadTable();
-    }, 300));
+    }, 300);
+    dom.searchInput.addEventListener('input', function () {
+      syncSearchClearVisibility();
+      debouncedSearch();
+    });
+    dom.btnClearSearch.addEventListener('click', function () {
+      dom.searchInput.value = '';
+      syncSearchClearVisibility();
+      state.q = '';
+      state.page = 1;
+      dom.searchInput.focus();
+      loadTable();
+    });
   }
 
   async function init() {

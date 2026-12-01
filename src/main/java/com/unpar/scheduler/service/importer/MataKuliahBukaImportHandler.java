@@ -17,23 +17,20 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Import Mata Kuliah Buka & Kelas (satu baris per kelas).
+ * Import Mata Kuliah & Kelas (satu baris per kelas).
  * Kunci alami: mata kuliah buka = (idMatkul, semesterAkademik); kelas = (mata kuliah buka, kodeKelas).
  * Semester baru menghasilkan baris baru sehingga data semester sebelumnya tidak tertimpa (TC-AD.10).
  */
 @Component
 public class MataKuliahBukaImportHandler implements ImportHandler {
 
-    private record Isian(int baris, String semester, String idMatkul, String koordinator,
-                         String kodeKelas, String penanggungJawab) {
+    private record Isian(int baris, String semester, String idMatkul, String nomorIndukDosen, String kodeKelas) {
         String kunciMkb() {
             return semester + "|" + idMatkul;
         }
@@ -49,11 +46,13 @@ public class MataKuliahBukaImportHandler implements ImportHandler {
     private final KelasRepository kelasRepository;
     private final EntityManager em;
 
-    public MataKuliahBukaImportHandler(MataKuliahRepository mataKuliahRepository,
-                                       DosenRepository dosenRepository,
-                                       MataKuliahBukaRepository mataKuliahBukaRepository,
-                                       KelasRepository kelasRepository,
-                                       EntityManager em) {
+    public MataKuliahBukaImportHandler(
+        MataKuliahRepository mataKuliahRepository,
+        DosenRepository dosenRepository,
+        MataKuliahBukaRepository mataKuliahBukaRepository,
+        KelasRepository kelasRepository,
+        EntityManager em
+    ) {
         this.mataKuliahRepository = mataKuliahRepository;
         this.dosenRepository = dosenRepository;
         this.mataKuliahBukaRepository = mataKuliahBukaRepository;
@@ -74,16 +73,15 @@ public class MataKuliahBukaImportHandler implements ImportHandler {
         Map<String, Isian> pertamaPerMkb = new HashMap<>();
 
         for (ImportRow r : baris) {
-            String semester = r.semester("semesterAkademik", errors);
+            String semester = r.semesterTerpisah("semesterAkademik", "semesterSaatIni", errors);
             String idMatkul = r.kode("idMatkul", 10, errors);
-            String koordinator = r.identitas("nomorIndukKoordinator", errors);
+            String nidDosen = r.identitas("nomorIndukDosen", errors);
             String kodeKelas = r.kodeKelas("kodeKelas", errors);
-            String pj = r.identitasOpsional("nomorIndukPenanggungJawab", errors);
 
-            if (semester == null || idMatkul == null || koordinator == null || kodeKelas == null) {
+            if (semester == null || idMatkul == null || nidDosen == null || kodeKelas == null) {
                 continue;
             }
-            Isian isian = new Isian(r.nomorBaris(), semester, idMatkul, koordinator, kodeKelas, pj);
+            Isian isian = new Isian(r.nomorBaris(), semester, idMatkul, nidDosen, kodeKelas);
 
             Integer sebelumnya = barisPerKelas.putIfAbsent(isian.kunciKelas(), r.nomorBaris());
             if (sebelumnya != null) {
@@ -93,28 +91,21 @@ public class MataKuliahBukaImportHandler implements ImportHandler {
             }
 
             Isian pertama = pertamaPerMkb.putIfAbsent(isian.kunciMkb(), isian);
-            if (pertama != null && !pertama.koordinator().equals(koordinator)) {
-                errors.add(r.nomorBaris(), "nomorIndukKoordinator", "Koordinator berbeda dengan baris "
+            if (pertama != null && !pertama.nomorIndukDosen().equals(nidDosen)) {
+                errors.add(r.nomorBaris(), "nomorIndukDosen", "Dosen berbeda dengan baris "
                     + pertama.baris() + " untuk mata kuliah " + idMatkul + " semester " + semester
-                    + " (satu mata kuliah buka hanya memiliki satu koordinator).");
+                    + " (satu mata kuliah buka hanya memiliki satu dosen koordinator).");
                 continue;
             }
             sah.add(isian);
         }
 
-        // Keterkaitan dengan data master yang sudah ada.
-        Map<String, MataKuliah> matkul = mataKuliahRepository
+        Map<String, MataKuliah> matkul = sah.isEmpty() ? Map.of() : mataKuliahRepository
             .findAllById(sah.stream().map(Isian::idMatkul).collect(Collectors.toSet()))
             .stream()
             .collect(Collectors.toMap(m -> m.getIdMatkul().trim(), m -> m));
 
-        Set<String> idDosen = new HashSet<>();
-        for (Isian i : sah) {
-            idDosen.add(i.koordinator());
-            if (i.penanggungJawab() != null) {
-                idDosen.add(i.penanggungJawab());
-            }
-        }
+        Set<String> idDosen = sah.stream().map(Isian::nomorIndukDosen).collect(Collectors.toSet());
         Map<String, Dosen> dosen = idDosen.isEmpty() ? Map.of() : dosenRepository.findAllById(idDosen)
             .stream()
             .collect(Collectors.toMap(d -> d.getNomorIndukDosen().trim(), d -> d));
@@ -124,18 +115,13 @@ public class MataKuliahBukaImportHandler implements ImportHandler {
                 errors.add(i.baris(), "idMatkul", "Mata kuliah '" + i.idMatkul()
                     + "' belum terdaftar. Import data Mata Kuliah terlebih dahulu.");
             }
-            if (!dosen.containsKey(i.koordinator())) {
-                errors.add(i.baris(), "nomorIndukKoordinator", "Dosen koordinator '" + i.koordinator()
+            if (!dosen.containsKey(i.nomorIndukDosen())) {
+                errors.add(i.baris(), "nomorIndukDosen", "Dosen '" + i.nomorIndukDosen()
                     + "' belum terdaftar. Import Data Dosen terlebih dahulu.");
-            }
-            if (i.penanggungJawab() != null && !dosen.containsKey(i.penanggungJawab())) {
-                errors.add(i.baris(), "nomorIndukPenanggungJawab", "Dosen penanggung jawab '"
-                    + i.penanggungJawab() + "' belum terdaftar. Import Data Dosen terlebih dahulu.");
             }
         }
         errors.throwIfAny();
 
-        // Upsert.
         Set<String> semester = sah.stream().map(Isian::semester).collect(Collectors.toSet());
         Map<String, MataKuliahBuka> mkbAda = new HashMap<>();
         Map<String, Kelas> kelasAda = new HashMap<>();
@@ -155,30 +141,27 @@ public class MataKuliahBukaImportHandler implements ImportHandler {
             boolean berubah = false;
 
             MataKuliahBuka mkb = mkbAda.get(i.kunciMkb());
-            Dosen koordinator = dosen.get(i.koordinator());
+            Dosen dosenObj = dosen.get(i.nomorIndukDosen());
             if (mkb == null) {
-                mkb = new MataKuliahBuka(null, matkul.get(i.idMatkul()), i.semester(), koordinator);
+                mkb = new MataKuliahBuka(null, matkul.get(i.idMatkul()), i.semester(), dosenObj);
                 em.persist(mkb);
                 mkbAda.put(i.kunciMkb(), mkb);
-            } else if (!mkb.getKoordinator().getNomorIndukDosen().trim().equals(i.koordinator())) {
-                mkb.setKoordinator(koordinator);
+            } else if (!mkb.getKoordinator().getNomorIndukDosen().trim().equals(i.nomorIndukDosen())) {
+                mkb.setKoordinator(dosenObj);
                 berubah = true;
             }
 
-            Dosen pj = i.penanggungJawab() == null ? null : dosen.get(i.penanggungJawab());
             Kelas kelas = kelasAda.get(i.kunciKelas());
             if (kelas == null) {
-                kelas = new Kelas(null, mkb, i.kodeKelas(), pj);
+                kelas = new Kelas(null, mkb, i.kodeKelas(), null);
                 em.persist(kelas);
                 kelasAda.put(i.kunciKelas(), kelas);
                 hitung.dibuat();
                 continue;
             }
 
-            String pjLama = kelas.getPenanggungJawab() == null
-                ? null : kelas.getPenanggungJawab().getNomorIndukDosen().trim();
-            if (!Objects.equals(pjLama, i.penanggungJawab())) {
-                kelas.setPenanggungJawab(pj);
+            if (kelas.getPenanggungJawab() != null) {
+                kelas.setPenanggungJawab(null);
                 berubah = true;
             }
             if (berubah) {

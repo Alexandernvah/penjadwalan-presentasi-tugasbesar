@@ -59,6 +59,15 @@
     return Number(value || 0).toLocaleString('id-ID');
   }
 
+  function formatSemesterLabel(kode) {
+    const trimmed = String(kode || '').trim();
+    if (!trimmed) return '';
+    if (/^\d{5}$/.test(trimmed)) {
+      return '20' + trimmed.slice(0, 2) + '/20' + trimmed.slice(2, 4);
+    }
+    return trimmed;
+  }
+
   function formatBytes(bytes) {
     const n = Number(bytes || 0);
     if (n < 1024) return n + ' B';
@@ -411,6 +420,7 @@
     icon: icon,
     clear: clear,
     formatAngka: formatAngka,
+    formatSemesterLabel: formatSemesterLabel,
     formatBytes: formatBytes,
     debounce: debounce,
     errorMessage: errorMessage,

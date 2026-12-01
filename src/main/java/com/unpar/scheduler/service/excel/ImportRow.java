@@ -30,11 +30,8 @@ public final class ImportRow {
     private static final Pattern KODE = Pattern.compile("^[A-Z0-9][A-Z0-9._-]*$");
     private static final Pattern KODE_KELAS = Pattern.compile("^[A-Z0-9]+$");
     private static final Pattern IDENTITAS = Pattern.compile("^[A-Za-z0-9]{10}$");
-    private static final Pattern SEMESTER = Pattern.compile("^\\d{5}$");
+    private static final Pattern SEMESTER_TAHUN = Pattern.compile("^\\d{4}$");
     private static final Pattern JAM_TITIK = Pattern.compile("^\\d{1,2}\\.\\d{2}$");
-
-    /** Digit terakhir kode semester yang diterima: 1 = Ganjil, 2 = Genap. */
-    private static final String JENIS_SEMESTER_VALID = "12";
 
     private static final List<DateTimeFormatter> FORMAT_TANGGAL = List.of(
         strict("uuuu-MM-dd"),
@@ -147,19 +144,35 @@ public final class ImportRow {
         return v;
     }
 
-    /** Kode semester akademik, mis. 25261 = Ganjil 2025/2026. */
-    public String semester(String kolom, ImportErrors e) {
-        String v = ambilTeks(kolom, e);
-        if (v == null) {
-            wajibDiisi(kolom, e);
-            return null;
+    /**
+     * Membaca dan menggabungkan kolom tahun ajaran (4 digit, mis. 2627) dan periode
+     * (1/Ganjil, 2/Genap, 3/Pendek) menjadi kode semester 5 karakter (mis. 26271).
+     */
+    public String semesterTerpisah(String kolomTahun, String kolomPeriode, ImportErrors e) {
+        String tahun = ambilTeks(kolomTahun, e);
+        String tahunValid = null;
+        if (tahun == null) {
+            wajibDiisi(kolomTahun, e);
+        } else if (!tahunAjaranValid(tahun)) {
+            e.add(nomorBaris, kolomTahun, "Kolom " + kolomTahun + " '" + tahun
+                + "' tidak valid. Gunakan 4 digit tahun ajaran, contoh: 2627 untuk 2026/2027.");
+        } else {
+            tahunValid = tahun;
         }
-        if (!semesterValid(v)) {
-            e.add(nomorBaris, kolom, "Semester akademik '" + v + "' tidak valid. Gunakan 5 digit: "
-                + "2 digit tahun awal + 2 digit tahun akhir + 1 digit jenis (1/2), contoh 25261.");
-            return null;
+
+        String periode = ambilTeks(kolomPeriode, e);
+        String periodeValid = null;
+        if (periode == null) {
+            wajibDiisi(kolomPeriode, e);
+        } else {
+            periodeValid = normalisasiPeriodeSemester(periode);
+            if (periodeValid == null) {
+                e.add(nomorBaris, kolomPeriode, "Kolom " + kolomPeriode + " '" + periode
+                    + "' tidak valid. Gunakan 1 (Ganjil), 2 (Genap), atau 3 (Pendek).");
+            }
         }
-        return v;
+
+        return (tahunValid != null && periodeValid != null) ? tahunValid + periodeValid : null;
     }
 
     /** Salah satu dari {@code opsi} (tanpa membedakan huruf besar/kecil); hasil berupa nilai baku. */
@@ -274,13 +287,25 @@ public final class ImportRow {
         return nilai.values().stream().allMatch(v -> v == null);
     }
 
-    public static boolean semesterValid(String v) {
-        if (v == null || !SEMESTER.matcher(v).matches()) {
+    public static boolean tahunAjaranValid(String v) {
+        if (v == null || !SEMESTER_TAHUN.matcher(v).matches()) {
             return false;
         }
         int awal = Integer.parseInt(v.substring(0, 2));
         int akhir = Integer.parseInt(v.substring(2, 4));
-        return (awal + 1) % 100 == akhir && JENIS_SEMESTER_VALID.indexOf(v.charAt(4)) >= 0;
+        return (awal + 1) % 100 == akhir;
+    }
+
+    public static String normalisasiPeriodeSemester(String v) {
+        if (v == null) {
+            return null;
+        }
+        return switch (v.trim().toLowerCase(Locale.ROOT)) {
+            case "1", "ganjil" -> "1";
+            case "2", "genap" -> "2";
+            case "3", "pendek" -> "3";
+            default -> null;
+        };
     }
 
     private String validasiIdentitas(String kolom, String v, ImportErrors e) {

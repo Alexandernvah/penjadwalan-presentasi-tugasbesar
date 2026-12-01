@@ -88,7 +88,10 @@ public class AdminMasterDataService {
     }
 
     public AdminSummaryDTO ringkasan() {
-        List<String> semester = mataKuliahBukaRepository.findDistinctSemester().stream().map(String::trim).toList();
+        List<String> semester = mataKuliahBukaRepository.findDistinctSemester().stream()
+            .map(String::trim)
+            .distinct()
+            .toList();
         String kodeSemesterAktif = semesterAkademikResolver.resolveActiveSemester().orElse(null);
         String labelSemesterAktif = SemesterAkademikResolver.formatSemesterLabel(kodeSemesterAktif);
 
@@ -233,7 +236,8 @@ public class AdminMasterDataService {
                 "Kelas k JOIN k.mataKuliahBuka mkb JOIN mkb.matakuliah mk JOIN mkb.koordinator kor "
                     + "LEFT JOIN k.penanggungJawab pj",
                 "LOWER(mk.idMatkul) LIKE :q OR LOWER(mk.nama) LIKE :q OR LOWER(kor.nomorIndukDosen) LIKE :q "
-                    + "OR LOWER(kor.nama) LIKE :q OR LOWER(k.kodeKelas) LIKE :q",
+                    + "OR LOWER(kor.nama) LIKE :q OR LOWER(k.kodeKelas) LIKE :q "
+                    + "OR LOWER(COALESCE(pj.nomorIndukDosen, '')) LIKE :q OR LOWER(COALESCE(pj.nama, '')) LIKE :q",
                 "mkb.semesterAkademik",
                 "mkb.semesterAkademik DESC, mk.idMatkul, k.kodeKelas"
             );
@@ -247,7 +251,8 @@ public class AdminMasterDataService {
                 "Kuliah ku JOIN ku.kelas k JOIN k.mataKuliahBuka mkb JOIN mkb.matakuliah mk "
                     + "JOIN ku.dosenPengajar d",
                 "LOWER(mk.idMatkul) LIKE :q OR LOWER(mk.nama) LIKE :q OR LOWER(d.nomorIndukDosen) LIKE :q "
-                    + "OR LOWER(d.nama) LIKE :q OR LOWER(ku.ruangan) LIKE :q OR LOWER(k.kodeKelas) LIKE :q",
+                    + "OR LOWER(d.nama) LIKE :q OR LOWER(ku.ruangan) LIKE :q OR LOWER(k.kodeKelas) LIKE :q "
+                    + "OR LOWER(ku.tipePertemuan) LIKE :q",
                 "mkb.semesterAkademik",
                 "mkb.semesterAkademik DESC, mk.idMatkul, k.kodeKelas, ku.hari, ku.jamMulai"
             );

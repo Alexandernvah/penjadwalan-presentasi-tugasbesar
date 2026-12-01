@@ -223,5 +223,9 @@ class AdminMasterDataServiceTest {
             () -> masterDataService.daftar("kelas", "2026A", null, 1, 10)
         );
         assertEquals(HttpStatus.BAD_REQUEST, badSemester.getStatus());
+
+        masterDataService.daftar("kelas", " 26271 ", "  Widodo  ", 1, 10);
+        org.mockito.Mockito.verify(kelasQuery, org.mockito.Mockito.times(2)).setParameter("semester", "26271");
+        org.mockito.Mockito.verify(kelasQuery).setParameter("q", "%widodo%");
     }
 }
