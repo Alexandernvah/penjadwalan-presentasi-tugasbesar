@@ -15,7 +15,6 @@
   const TABS = {
     dosen: {
       key: 'dosen',
-      pillLabel: 'Dosen',
       importJenis: 'dosen',
       importTitle: 'Import Excel: Data Dosen',
       tableTitle: 'Daftar Dosen',
@@ -40,7 +39,6 @@
     },
     mahasiswa: {
       key: 'mahasiswa',
-      pillLabel: 'Mahasiswa',
       importJenis: 'mahasiswa',
       importTitle: 'Import Excel: Data Mahasiswa',
       tableTitle: 'Daftar Mahasiswa',
@@ -65,7 +63,6 @@
     },
     akun: {
       key: 'akun',
-      pillLabel: 'Status Akun',
       importJenis: null,
       tableTitle: 'Daftar Status Akun Pengguna',
       searchPlaceholder: 'Cari email, nama pemilik, atau NIDN / NPM...',
@@ -101,7 +98,6 @@
     detailView: document.getElementById('detail-view'),
     hubCards: document.querySelectorAll('[data-hub-tab]'),
     btnBackHub: document.getElementById('btn-back-hub'),
-    pillTabs: document.querySelectorAll('[data-tab]'),
     importSection: document.getElementById('import-section'),
     importTitle: document.getElementById('import-tab-title'),
     prereqBox: document.getElementById('import-prereq-box'),
@@ -149,14 +145,6 @@
     if (tabKey) url.searchParams.set('tab', tabKey);
     else url.searchParams.delete('tab');
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-  }
-
-  async function loadActiveSemester() {
-    const summary = await portal.apiFetch('/api/admin/master-data/ringkasan');
-    const semText = summary.kodeSemesterAktif
-      ? 'Semester ' + portal.formatSemesterLabel(summary.kodeSemesterAktif)
-      : null;
-    portal.showSemester(semText);
   }
 
   async function loadImportMetadata() {
@@ -833,12 +821,6 @@
     dom.hubView.classList.add('hidden');
     dom.detailView.classList.remove('hidden');
 
-    dom.pillTabs.forEach(function (btn) {
-      const active = btn.dataset.tab === tabKey;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', String(active));
-    });
-
     const isAccountTab = tabKey === 'akun';
     dom.importSection.classList.toggle('hidden', isAccountTab);
     dom.akunFilters.classList.toggle('hidden', !isAccountTab);
@@ -868,12 +850,6 @@
 
     dom.btnBackHub.addEventListener('click', function () {
       openHub(false);
-    });
-
-    dom.pillTabs.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        openTab(btn.dataset.tab, false);
-      });
     });
 
     dom.btnTemplate.addEventListener('click', downloadTemplate);
@@ -947,7 +923,7 @@
     portal.clearBanner(dom.banner);
 
     try {
-      await Promise.all([loadActiveSemester(), loadImportMetadata()]);
+      await loadImportMetadata();
       if (initialTab) openTab(initialTab, true);
       else openHub(true);
     } catch (err) {

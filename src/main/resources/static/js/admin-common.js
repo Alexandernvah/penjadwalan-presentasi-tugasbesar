@@ -396,11 +396,6 @@
     document.body.prepend(skipLink);
   }
 
-  function showSemester(label) {
-    const node = document.getElementById('admin-semester-label');
-    if (node) node.textContent = label || 'Semester Belum Tersedia';
-  }
-
   function hydrateCachedIdentity() {
     try {
       const profile = JSON.parse(localStorage.getItem('user_profile') || 'null');
@@ -427,7 +422,6 @@
     apiFetch: apiFetch,
     showBanner: showBanner,
     clearBanner: clearBanner,
-    showSemester: showSemester,
     toast: toast,
     openModal: openModal,
     confirmAction: confirmAction

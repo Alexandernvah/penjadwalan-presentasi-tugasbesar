@@ -171,10 +171,6 @@
   async function loadSummary(preserveSelection) {
     const summary = await portal.apiFetch('/api/admin/master-data/ringkasan');
     state.kodeSemesterAktif = summary.kodeSemesterAktif ? String(summary.kodeSemesterAktif).trim() : '';
-    const headerSemesterText = state.kodeSemesterAktif
-      ? 'Semester ' + portal.formatSemesterLabel(state.kodeSemesterAktif)
-      : null;
-    portal.showSemester(headerSemesterText);
 
     const rawCodes = [];
     const seenCode = {};

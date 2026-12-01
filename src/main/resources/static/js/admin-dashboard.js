@@ -108,7 +108,6 @@
   }
 
   function renderFailure(err) {
-    portal.showSemester(null);
     statusPill.className = 'adm-status-pill';
     statusPill.textContent = 'Tidak tersedia';
     portal.clear(statusBody);
@@ -121,10 +120,6 @@
     portal.clearBanner(banner);
     try {
       const summary = await portal.apiFetch('/api/admin/master-data/ringkasan');
-      const semesterText = summary.kodeSemesterAktif
-        ? 'Semester ' + portal.formatSemesterLabel(summary.kodeSemesterAktif)
-        : null;
-      portal.showSemester(semesterText);
       renderStatus(summary);
       renderMetrics(summary);
     } catch (err) {
