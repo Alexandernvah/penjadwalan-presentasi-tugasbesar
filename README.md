@@ -106,13 +106,12 @@ psql -U postgres -d db_penjadwalan -f src/main/resources/dummy_data.sql
 ```
 
 ### 3. Menjalankan Aplikasi via Maven
-```bash
+```powershell
 # Bersihkan dan compile proyek
-mvn clean install -DskipTests
+.\mvnw.cmd clean install -DskipTests
 
 # Jalankan Spring Boot Application
-mvn spring-boot:run
-```
+.\mvnw.cmd spring-boot:run
 
 Aplikasi dapat diakses melalui browser pada port default `8080`:
 ```text

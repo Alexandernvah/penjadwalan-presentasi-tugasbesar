@@ -36,7 +36,7 @@ INSERT INTO mahasiswa (npm, nama, id_akun) VALUES
 ('6182201002', 'Evelyn Wijaya',   8),
 ('6182201003', 'Farhan Akbar',    9),
 ('6182301001', 'Rina Maharani',  10),
-('6182301002', 'Dimas Pratama',  11),
+('6182301002', 'Nadia Putri',    11),
 ('6182301003', 'Salsa Aulia',    12),
 ('6182301004', 'Bagas Nugroho',  13),
 ('6182301005', 'Citra Lestari',  14),
@@ -70,12 +70,18 @@ INSERT INTO kelas (id_kelas, id_matkul_buka, kode_kelas, nomor_induk_penanggung_
 (202, 6, 'B', '1975031501'),
 (203, 7, 'A', '1980061202');
 
--- 7. Jadwal Kuliah Rutin (hari: 1 = Senin ... 7 = Minggu)
+-- 7. Jadwal Kuliah Rutin (hari: 1 = Senin ... 7 = Minggu; mencakup KULIAH, RESPONSI, dan PRAKTIKUM)
 INSERT INTO kuliah (id_kelas, nomor_induk_pengajar, hari, jam_mulai, jam_selesai, ruangan, tipe_pertemuan) VALUES
-(101, '1975031501', 2, TIME '08:00', TIME '10:00', 'Lab Komputer 1', 'KULIAH'),
-(101, '1975031501', 4, TIME '08:00', TIME '10:00', 'Lab Komputer 1', 'KULIAH'),
+(103, '1978042002', 1, TIME '08:00', TIME '10:00', 'Ruang 9012',     'KULIAH'),
 (102, '1975031501', 1, TIME '13:00', TIME '15:00', 'Ruang 9013',     'KULIAH'),
+(101, '1975031501', 2, TIME '08:00', TIME '10:00', 'Lab Komputer 1', 'KULIAH'),
+(104, '1982091203', 2, TIME '10:00', TIME '12:00', 'Ruang 9122',     'KULIAH'),
+(103, '1983092303', 2, TIME '13:00', TIME '15:00', 'Lab Komputer 2', 'PRAKTIKUM'),
+(101, '1980061202', 3, TIME '08:00', TIME '10:00', 'Ruang 9011',     'RESPONSI'),
 (102, '1975031501', 3, TIME '13:00', TIME '15:00', 'Ruang 9013',     'KULIAH'),
+(101, '1975031501', 4, TIME '08:00', TIME '10:00', 'Lab Komputer 1', 'KULIAH'),
+(102, '1983092303', 4, TIME '13:00', TIME '15:00', 'Lab Komputer 3', 'PRAKTIKUM'),
+(104, '1982091203', 5, TIME '13:00', TIME '15:00', 'Ruang 9122',     'RESPONSI'),
 (201, '1975031501', 1, TIME '08:00', TIME '10:30', 'Lab Komputer 1', 'KULIAH'),
 (202, '1975031501', 3, TIME '13:00', TIME '15:30', 'Ruang 9122',     'KULIAH'),
 (203, '1980061202', 2, TIME '10:00', TIME '12:30', 'Ruang 9010',     'KULIAH');
@@ -93,13 +99,20 @@ INSERT INTO ujian (id_ujian, id_matkul_buka, jenis_ujian, tanggal, jam_mulai, ja
 (9,  6, 'UTS', DATE '2026-10-13', TIME '13:00', TIME '15:00', 'Ruang 9122'),
 (10, 7, 'UAS', DATE '2026-12-15', TIME '10:00', TIME '12:00', 'Ruang 9011');
 
--- 9. Pengawas Ujian (mencakup skenario multi-pengawas, tukar jadwal, bentrok mengajar, & 0 pengawas)
+-- 9. Pengawas Ujian (mencakup 1, 2, dan 3 pengawas tanpa bentrok jadwal antar ujian)
 INSERT INTO pengawas_ujian (id_ujian, nomor_induk_pengawas) VALUES
 (1,  '1975031501'),
 (2,  '1975031501'),
+(2,  '1978042002'),
+(3,  '1975031501'),
 (3,  '1978042002'),
 (3,  '1982091203'),
 (4,  '1978042002'),
+(4,  '1983092303'),
+(5,  '1975031501'),
+(5,  '1980061202'),
+(5,  '1982091203'),
+(6,  '1980061202'),
 (7,  '1980061202'),
 (8,  '1983092303'),
 (9,  '1983092303'),
