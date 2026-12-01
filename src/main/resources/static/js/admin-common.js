@@ -34,7 +34,7 @@
   const NAV_ITEMS = [
     { href: '/admin/dashboard.html', label: 'Dashboard', icon: 'grid' },
     { href: '/admin/data-jadwal.html', label: 'Data Mata Kuliah & Jadwal', icon: 'book' },
-    { href: '/admin/data-master.html', label: 'Kelola Data Master', icon: 'database' },
+    { href: '/admin/data-master.html', label: 'Kelola Data Mahasiswa & Dosen', icon: 'database' },
     { href: '/admin/lihat-jadwal.html', label: 'Lihat Jadwal', icon: 'calendar' }
   ];
 

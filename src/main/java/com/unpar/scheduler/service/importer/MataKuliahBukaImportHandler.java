@@ -17,8 +17,10 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -30,7 +32,15 @@ import java.util.stream.Collectors;
 @Component
 public class MataKuliahBukaImportHandler implements ImportHandler {
 
-    private record Isian(int baris, String semester, String idMatkul, String nomorIndukDosen, String kodeKelas) {
+    private record Isian(
+        int baris,
+        String semester,
+        String idMatkul,
+        String namaMatkul,
+        Integer sks,
+        String nomorIndukDosen,
+        String kodeKelas
+    ) {
         String kunciMkb() {
             return semester + "|" + idMatkul;
         }
@@ -75,13 +85,15 @@ public class MataKuliahBukaImportHandler implements ImportHandler {
         for (ImportRow r : baris) {
             String semester = r.semesterTerpisah("semesterAkademik", "semesterSaatIni", errors);
             String idMatkul = r.kode("idMatkul", 10, errors);
+            String namaMatkul = r.teksOpsional("namaMatkul", 100, errors);
+            Integer sks = r.angkaOpsional("sks", 1, 24, errors);
             String nidDosen = r.identitas("nomorIndukDosen", errors);
             String kodeKelas = r.kodeKelas("kodeKelas", errors);
 
             if (semester == null || idMatkul == null || nidDosen == null || kodeKelas == null) {
                 continue;
             }
-            Isian isian = new Isian(r.nomorBaris(), semester, idMatkul, nidDosen, kodeKelas);
+            Isian isian = new Isian(r.nomorBaris(), semester, idMatkul, namaMatkul, sks, nidDosen, kodeKelas);
 
             Integer sebelumnya = barisPerKelas.putIfAbsent(isian.kunciKelas(), r.nomorBaris());
             if (sebelumnya != null) {
@@ -100,20 +112,32 @@ public class MataKuliahBukaImportHandler implements ImportHandler {
             sah.add(isian);
         }
 
-        Map<String, MataKuliah> matkul = sah.isEmpty() ? Map.of() : mataKuliahRepository
-            .findAllById(sah.stream().map(Isian::idMatkul).collect(Collectors.toSet()))
-            .stream()
-            .collect(Collectors.toMap(m -> m.getIdMatkul().trim(), m -> m));
+        Map<String, MataKuliah> matkul = new HashMap<>();
+        if (!sah.isEmpty()) {
+            mataKuliahRepository
+                .findAllById(sah.stream().map(Isian::idMatkul).collect(Collectors.toSet()))
+                .forEach(m -> matkul.put(m.getIdMatkul().trim(), m));
+        }
 
         Set<String> idDosen = sah.stream().map(Isian::nomorIndukDosen).collect(Collectors.toSet());
         Map<String, Dosen> dosen = idDosen.isEmpty() ? Map.of() : dosenRepository.findAllById(idDosen)
             .stream()
             .collect(Collectors.toMap(d -> d.getNomorIndukDosen().trim(), d -> d));
 
+        Set<String> baruDidefinisikan = new HashSet<>();
         for (Isian i : sah) {
-            if (!matkul.containsKey(i.idMatkul())) {
-                errors.add(i.baris(), "idMatkul", "Mata kuliah '" + i.idMatkul()
-                    + "' belum terdaftar. Import data Mata Kuliah terlebih dahulu.");
+            if (!matkul.containsKey(i.idMatkul()) && !baruDidefinisikan.contains(i.idMatkul())) {
+                if (i.namaMatkul() == null) {
+                    errors.add(i.baris(), "namaMatkul", "Mata kuliah '" + i.idMatkul()
+                        + "' belum terdaftar. Kolom namaMatkul wajib diisi.");
+                }
+                if (i.sks() == null) {
+                    errors.add(i.baris(), "sks", "Mata kuliah '" + i.idMatkul()
+                        + "' belum terdaftar. Kolom sks wajib diisi.");
+                }
+                if (i.namaMatkul() != null && i.sks() != null) {
+                    baruDidefinisikan.add(i.idMatkul());
+                }
             }
             if (!dosen.containsKey(i.nomorIndukDosen())) {
                 errors.add(i.baris(), "nomorIndukDosen", "Dosen '" + i.nomorIndukDosen()
@@ -140,10 +164,26 @@ public class MataKuliahBukaImportHandler implements ImportHandler {
         for (Isian i : sah) {
             boolean berubah = false;
 
+            MataKuliah mkObj = matkul.get(i.idMatkul());
+            if (mkObj == null) {
+                mkObj = new MataKuliah(i.idMatkul(), i.namaMatkul(), i.sks().shortValue());
+                em.persist(mkObj);
+                matkul.put(i.idMatkul(), mkObj);
+            } else {
+                if (i.namaMatkul() != null && !i.namaMatkul().equals(mkObj.getNama())) {
+                    mkObj.setNama(i.namaMatkul());
+                    berubah = true;
+                }
+                if (i.sks() != null && !Objects.equals(mkObj.getSks(), i.sks().shortValue())) {
+                    mkObj.setSks(i.sks().shortValue());
+                    berubah = true;
+                }
+            }
+
             MataKuliahBuka mkb = mkbAda.get(i.kunciMkb());
             Dosen dosenObj = dosen.get(i.nomorIndukDosen());
             if (mkb == null) {
-                mkb = new MataKuliahBuka(null, matkul.get(i.idMatkul()), i.semester(), dosenObj);
+                mkb = new MataKuliahBuka(null, mkObj, i.semester(), dosenObj);
                 em.persist(mkb);
                 mkbAda.put(i.kunciMkb(), mkb);
             } else if (!mkb.getKoordinator().getNomorIndukDosen().trim().equals(i.nomorIndukDosen())) {

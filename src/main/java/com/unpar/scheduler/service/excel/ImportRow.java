@@ -200,6 +200,15 @@ public final class ImportRow {
             wajibDiisi(kolom, e);
             return null;
         }
+        return parseAngka(v, kolom, min, maks, e);
+    }
+
+    public Integer angkaOpsional(String kolom, int min, int maks, ImportErrors e) {
+        String v = ambilTeks(kolom, e);
+        return v == null ? null : parseAngka(v, kolom, min, maks, e);
+    }
+
+    private Integer parseAngka(String v, String kolom, int min, int maks, ImportErrors e) {
         try {
             int n = Integer.parseInt(v);
             if (n < min || n > maks) {

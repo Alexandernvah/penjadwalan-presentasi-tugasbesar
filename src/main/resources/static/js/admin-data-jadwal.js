@@ -21,7 +21,7 @@
   const TABS = {
     kelas: {
       key: 'kelas',
-      title: '1. Mata Kuliah & Kelas',
+      title: 'Mata Kuliah & Kelas',
       importLabel: 'Mata Kuliah & Kelas',
       importJenis: 'mata-kuliah-buka',
       masterEndpoint: 'kelas',
@@ -31,7 +31,7 @@
     },
     'jadwal-kuliah': {
       key: 'jadwal-kuliah',
-      title: '2. Jadwal Kuliah Reguler',
+      title: 'Jadwal Kuliah Reguler',
       importJenis: 'jadwal-kuliah',
       masterEndpoint: 'jadwal-kuliah',
       crudPath: '/api/admin/jadwal-kuliah',
@@ -40,7 +40,7 @@
     },
     'jadwal-ujian': {
       key: 'jadwal-ujian',
-      title: '3. Jadwal Ujian (UTS / UAS)',
+      title: 'Jadwal Ujian (UTS / UAS)',
       importJenis: 'jadwal-ujian',
       masterEndpoint: 'jadwal-ujian',
       crudPath: '/api/admin/jadwal-ujian',
@@ -196,20 +196,18 @@
     const filterOpts = deduplicateSemesterOptions(rawCodes, preferredCode);
 
     portal.clear(dom.semesterSelect);
-    dom.semesterSelect.add(new Option('Semua Semester', ''));
     filterOpts.forEach(function (opt) {
       dom.semesterSelect.add(new Option(opt.label, opt.value));
     });
 
     const visibleValues = {};
     filterOpts.forEach(function (opt) { visibleValues[opt.value] = true; });
-    if (preserveSelection && (previousValue === '' || visibleValues[previousValue])) {
-      state.semester = previousValue;
-    } else if (!preserveSelection) {
-      state.semester = visibleValues[state.kodeSemesterAktif] ? state.kodeSemesterAktif : '';
-    } else {
-      state.semester = '';
-    }
+    const defaultSemester = visibleValues[state.kodeSemesterAktif]
+      ? state.kodeSemesterAktif
+      : (filterOpts[0] ? filterOpts[0].value : '');
+    state.semester = (preserveSelection && previousValue && visibleValues[previousValue])
+      ? previousValue
+      : defaultSemester;
     dom.semesterSelect.value = state.semester;
   }
 
@@ -396,6 +394,7 @@
       clearSelectedFile();
       renderImportSuccess(result);
       portal.toast('success', 'Data Berhasil Disimpan');
+      state.cache.matkul = null;
       state.cache.kelasBySemester = {};
       state.page = 1;
       await Promise.all([loadSummary(true), loadTable()]);
@@ -414,6 +413,7 @@
       { label: 'Semester', align: 'adm-col-center adm-nowrap' },
       { label: 'Kode MK', align: 'adm-col-center' },
       { label: 'Nama Mata Kuliah', align: null },
+      { label: 'SKS', align: 'adm-col-center' },
       { label: 'Kelas', align: 'adm-col-center' },
       { label: 'Dosen', align: null },
       { label: 'Aksi', align: 'adm-col-actions' }
@@ -481,6 +481,7 @@
         el('td', 'adm-col-center adm-nowrap', formatSemesterDisplay(row.semesterAkademik)),
         kodeTd,
         el('td', null, displayOrDash(row.namaMatkul)),
+        el('td', 'adm-col-center', displayOrDash(row.sks)),
         kelasTd,
         el('td', null, displayOrDash(row.namaKoordinator || row.nomorIndukKoordinator)),
         buildRowActions(row)
@@ -763,15 +764,27 @@
     const dosenOpts = dosenList.map(function (d) {
       return { value: d.nomorIndukDosen, label: d.nomorIndukDosen + ' - ' + d.nama };
     });
-    const matkulOpts = matkulList.map(function (m) {
-      return { value: m.idMatkul, label: m.idMatkul + ' - ' + m.nama };
-    });
 
     const semSelect = createSelect('fld-kelas-semester', semesterOpts, defaultSem, 'Pilih Semester');
     if (isEdit) semSelect.disabled = true;
 
-    const matkulSelect = createSelect('fld-kelas-matkul', matkulOpts, isEdit ? row.idMatkul : '', '-- Pilih Mata Kuliah --');
-    if (isEdit) matkulSelect.disabled = true;
+    const kodeMkInput = createInput('fld-kelas-id-matkul', 'text', isEdit ? row.idMatkul : '', {
+      maxlength: 10,
+      placeholder: 'Contoh: IF2110'
+    });
+    if (isEdit) kodeMkInput.disabled = true;
+
+    const sksInput = createInput('fld-kelas-sks', 'number',
+      isEdit && row.sks !== undefined && row.sks !== null ? row.sks : '', {
+        min: 1,
+        max: 24,
+        placeholder: '1 - 24'
+      });
+
+    const namaMkInput = createInput('fld-kelas-nama-matkul', 'text', isEdit ? row.namaMatkul : '', {
+      maxlength: 100,
+      placeholder: 'Contoh: Algoritma dan Struktur Data'
+    });
 
     const koorSelect = createSelect('fld-kelas-koordinator', dosenOpts,
       isEdit ? row.nomorIndukKoordinator : '', 'Pilih Dosen');
@@ -781,10 +794,39 @@
     });
 
     const grid = el('div', 'adm-form-grid');
+    if (!isEdit) {
+      const matkulById = {};
+      const matkulOpts = matkulList.map(function (m) {
+        matkulById[m.idMatkul] = m;
+        return { value: m.idMatkul, label: m.idMatkul + ' - ' + m.nama + ' (' + m.sks + ' SKS)' };
+      });
+      const matkulSelect = createSelect('fld-kelas-matkul', matkulOpts, '', '-- Tambah Mata Kuliah Baru --');
+      matkulSelect.addEventListener('change', function () {
+        const picked = matkulById[matkulSelect.value];
+        kodeMkInput.value = picked ? picked.idMatkul : '';
+        namaMkInput.value = picked ? (picked.nama || '') : '';
+        sksInput.value = picked && picked.sks !== undefined ? String(picked.sks) : '';
+      });
+      kodeMkInput.addEventListener('input', function () {
+        if (matkulSelect.value !== kodeMkInput.value.trim().toUpperCase()) {
+          matkulSelect.value = '';
+        }
+      });
+      grid.appendChild(createFieldGroup('Pilih Mata Kuliah Terdaftar', matkulSelect, {
+        full: true,
+        hint: 'Pilih mata kuliah yang sudah ada, atau kosongkan untuk mendaftarkan mata kuliah baru di bawah.'
+      }));
+    }
+
     grid.append(
       createFieldGroup('Semester Akademik', semSelect, { required: !isEdit }),
       createFieldGroup('Kode Kelas', kodeKelasInput, { required: true, hint: 'Maksimal 5 karakter huruf/angka' }),
-      createFieldGroup('Mata Kuliah', matkulSelect, { required: !isEdit, full: true }),
+      createFieldGroup('Kode MK', kodeMkInput, {
+        required: !isEdit,
+        hint: isEdit ? 'Kode mata kuliah tidak dapat diubah.' : 'Maksimal 10 karakter (huruf, angka, titik, atau strip).'
+      }),
+      createFieldGroup('SKS', sksInput, { required: true, hint: 'Bilangan bulat 1 sampai 24.' }),
+      createFieldGroup('Nama Mata Kuliah', namaMkInput, { required: true, full: true }),
       createFieldGroup('Dosen', koorSelect, { required: true, full: true })
     );
 
@@ -792,21 +834,34 @@
       grid: grid,
       collect: function () {
         const semester = semSelect.value.trim();
-        const idMatkul = matkulSelect.value;
+        const idMatkul = (isEdit ? String(row.idMatkul || '') : kodeMkInput.value).trim().toUpperCase();
+        const namaMatkul = namaMkInput.value.trim();
+        const sks = Number(sksInput.value);
         const koordinator = koorSelect.value;
         const kodeKelas = kodeKelasInput.value.trim().toUpperCase();
-        if (!isEdit && !semester) {
-          return { error: 'Semester akademik wajib dipilih.' };
+
+        if (!isEdit && !semester) return { error: 'Semester akademik wajib dipilih.' };
+        if (!isEdit && (!idMatkul || idMatkul.length > 10 || !/^[A-Z0-9][A-Z0-9._-]*$/.test(idMatkul))) {
+          return { error: 'Kode mata kuliah wajib diisi (maks. 10 karakter huruf, angka, titik, atau strip).' };
         }
-        if (!isEdit && !idMatkul) return { error: 'Mata kuliah wajib dipilih.' };
+        if (!namaMatkul) return { error: 'Nama mata kuliah wajib diisi.' };
+        if (namaMatkul.length > 100) return { error: 'Nama mata kuliah maksimal 100 karakter.' };
+        if (!Number.isInteger(sks) || sks < 1 || sks > 24) {
+          return { error: 'Jumlah SKS harus bilangan bulat antara 1 sampai 24.' };
+        }
         if (!koordinator) return { error: 'Dosen wajib dipilih.' };
-        if (!kodeKelas) return { error: 'Kode kelas wajib diisi.' };
+        if (!kodeKelas || !/^[A-Z0-9]{1,5}$/.test(kodeKelas)) {
+          return { error: 'Kode kelas wajib diisi (1 sampai 5 karakter huruf atau angka).' };
+        }
+
         return {
           url: isEdit ? '/api/admin/kelas/' + row.idKelas : '/api/admin/kelas',
           method: isEdit ? 'PUT' : 'POST',
           payload: {
             semesterAkademik: semester,
             idMatkul: idMatkul,
+            namaMatkul: namaMatkul,
+            sks: sks,
             nomorIndukKoordinator: koordinator,
             kodeKelas: kodeKelas,
             nomorIndukPenanggungJawab: null
@@ -982,7 +1037,7 @@
       form.append(alertBox, formSpec.grid);
 
       const modalTitle = (isEdit ? 'Edit ' : 'Tambah ')
-        + (state.tab === 'kelas' ? 'Kelas' : (state.tab === 'jadwal-kuliah' ? 'Jadwal Kuliah' : 'Jadwal Ujian'));
+        + (state.tab === 'kelas' ? 'Mata Kuliah & Kelas' : (state.tab === 'jadwal-kuliah' ? 'Jadwal Kuliah' : 'Jadwal Ujian'));
 
       let saving = false;
       async function submitModal(modal, saveBtn) {
@@ -1004,6 +1059,7 @@
           });
           modal.close();
           portal.toast('success', 'Data Berhasil Disimpan');
+          state.cache.matkul = null;
           state.cache.kelasBySemester = {};
           await Promise.all([loadSummary(true), loadTable()]);
         } catch (err) {

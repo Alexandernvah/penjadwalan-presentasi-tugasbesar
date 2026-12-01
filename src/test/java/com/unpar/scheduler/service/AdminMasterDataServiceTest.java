@@ -197,13 +197,14 @@ class AdminMasterDataServiceTest {
         when(countQuery.getSingleResult()).thenReturn(1L);
 
         Object[] kelasRow = new Object[]{
-            101, 1, "26271", "IF2110", "Algoritma", "1975031501", "Dr. Budi", "A", "1978042002", "Ir. Widodo"
+            101, 1, "26271", "IF2110", "Algoritma", "1975031501", "Dr. Budi", "A", "1978042002", "Ir. Widodo", (short) 4
         };
         when(kelasQuery.getResultList()).thenReturn(Collections.singletonList(kelasRow));
 
         MasterDataPageDTO kelasPage = masterDataService.daftar("kelas", "26271", null, 1, 10);
         assertEquals("kelas", kelasPage.jenis());
         assertEquals(101, kelasPage.baris().get(0).get("idKelas"));
+        assertEquals((short) 4, kelasPage.baris().get(0).get("sks"));
         assertEquals("1975031501", kelasPage.baris().get(0).get("nomorIndukKoordinator"));
         assertEquals("1978042002", kelasPage.baris().get(0).get("nomorIndukPenanggungJawab"));
 

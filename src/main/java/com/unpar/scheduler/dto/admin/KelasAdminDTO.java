@@ -6,6 +6,7 @@ public record KelasAdminDTO(
     String semesterAkademik,
     String idMatkul,
     String namaMatkul,
+    Integer sks,
     String kodeKelas,
     String nomorIndukKoordinator,
     String namaKoordinator,

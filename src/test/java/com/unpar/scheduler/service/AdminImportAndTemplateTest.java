@@ -76,13 +76,16 @@ class AdminImportAndTemplateTest {
 
     @Test
     void generatedTemplatesAndReaderMatchUpdatedHeadersAndSamples() throws Exception {
+        assertEquals("Data Dosen harus sudah diimport.", ImportJenis.MATA_KULIAH_BUKA.getPrasyarat());
         assertTemplateHeadersAndRoundTrip(
             ImportJenis.MATA_KULIAH_BUKA,
-            List.of("semesterAkademik", "semesterSaatIni", "idMatkul", "nomorIndukDosen", "kodeKelas"),
+            List.of("semesterAkademik", "semesterSaatIni", "idMatkul", "namaMatkul", "sks", "nomorIndukDosen", "kodeKelas"),
             Map.of(
                 "semesterAkademik", "2627",
                 "semesterSaatIni", "1",
                 "idMatkul", "IF2110",
+                "namaMatkul", "Algoritma dan Struktur Data",
+                "sks", "4",
                 "nomorIndukDosen", "1975031501",
                 "kodeKelas", "A"
             )
@@ -189,6 +192,62 @@ class AdminImportAndTemplateTest {
             .orElseThrow();
         assertEquals("A", createdKelas.getKodeKelas());
         assertNull(createdKelas.getPenanggungJawab());
+    }
+
+    @Test
+    void mataKuliahBukaImportAutoRegistersNewCourseAndRequiresFieldsWhenMissing() {
+        MataKuliahBukaImportHandler handler = new MataKuliahBukaImportHandler(
+            mataKuliahRepository, dosenRepository, mataKuliahBukaRepository, kelasRepository, entityManager
+        );
+
+        Dosen dosenBudi = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        when(mataKuliahRepository.findAllById(any())).thenReturn(List.of());
+        when(dosenRepository.findAllById(any())).thenReturn(List.of(dosenBudi));
+
+        ImportException missingCourseInfo = assertThrows(
+            ImportException.class,
+            () -> handler.proses(List.of(new ImportRow(2, Map.of(
+                "semesterAkademik", "2627",
+                "semesterSaatIni", "1",
+                "idMatkul", "IF9901",
+                "nomorIndukDosen", "1975031501",
+                "kodeKelas", "A"
+            ))))
+        );
+        assertEquals(ImportException.Kode.DATA_TIDAK_VALID, missingCourseInfo.getKode());
+        assertEquals(List.of("namaMatkul", "sks"), missingCourseInfo.getErrors().stream().map(ImportErrorDTO::kolom).toList());
+
+        when(mataKuliahBukaRepository.findAllBySemesterIn(any())).thenReturn(List.of());
+        when(kelasRepository.findAllWithMatkulBySemesterIn(any())).thenReturn(List.of());
+
+        List<Object> persisted = new ArrayList<>();
+        doAnswer(inv -> {
+            persisted.add(inv.getArgument(0));
+            return null;
+        }).when(entityManager).persist(any());
+
+        ImportResultDTO imported = handler.proses(List.of(new ImportRow(2, Map.of(
+            "semesterAkademik", "2627",
+            "semesterSaatIni", "1",
+            "idMatkul", "IF9901",
+            "namaMatkul", "Kecerdasan Buatan",
+            "sks", "3",
+            "nomorIndukDosen", "1975031501",
+            "kodeKelas", "A"
+        ))));
+        assertEquals(1, imported.dibuat());
+
+        MataKuliah createdMk = persisted.stream()
+            .filter(MataKuliah.class::isInstance)
+            .map(MataKuliah.class::cast)
+            .findFirst()
+            .orElseThrow();
+        assertEquals("IF9901", createdMk.getIdMatkul());
+        assertEquals("Kecerdasan Buatan", createdMk.getNama());
+        assertEquals((short) 3, createdMk.getSks());
+        assertTrue(persisted.indexOf(createdMk) < persisted.indexOf(
+            persisted.stream().filter(MataKuliahBuka.class::isInstance).findFirst().orElseThrow()
+        ));
     }
 
     @Test

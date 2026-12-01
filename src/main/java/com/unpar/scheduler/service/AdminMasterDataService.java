@@ -226,13 +226,13 @@ public class AdminMasterDataService {
                 "mk.idMatkul"
             );
             case MATA_KULIAH_BUKA -> new Spesifikasi(
-                List.of("semesterAkademik", "idMatkul", "namaMatkul", "nomorIndukKoordinator",
+                List.of("semesterAkademik", "idMatkul", "namaMatkul", "sks", "nomorIndukKoordinator",
                     "kodeKelas", "nomorIndukPenanggungJawab"),
                 List.of("idKelas", "idMatkulBuka", "semesterAkademik", "idMatkul", "namaMatkul",
                     "nomorIndukKoordinator", "namaKoordinator", "kodeKelas",
-                    "nomorIndukPenanggungJawab", "namaPenanggungJawab"),
+                    "nomorIndukPenanggungJawab", "namaPenanggungJawab", "sks"),
                 "k.idKelas, mkb.idMatkulBuka, mkb.semesterAkademik, mk.idMatkul, mk.nama, "
-                    + "kor.nomorIndukDosen, kor.nama, k.kodeKelas, pj.nomorIndukDosen, pj.nama",
+                    + "kor.nomorIndukDosen, kor.nama, k.kodeKelas, pj.nomorIndukDosen, pj.nama, mk.sks",
                 "Kelas k JOIN k.mataKuliahBuka mkb JOIN mkb.matakuliah mk JOIN mkb.koordinator kor "
                     + "LEFT JOIN k.penanggungJawab pj",
                 "LOWER(mk.idMatkul) LIKE :q OR LOWER(mk.nama) LIKE :q OR LOWER(kor.nomorIndukDosen) LIKE :q "

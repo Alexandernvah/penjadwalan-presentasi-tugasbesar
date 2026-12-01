@@ -58,12 +58,14 @@ public enum ImportJenis {
         "Mata Kuliah & Kelas",
         "Mata kuliah yang dibuka pada suatu semester beserta kelasnya (satu baris per kelas). "
             + "Semester baru disimpan terpisah; data semester sebelumnya tidak tertimpa.",
-        "Data Dosen dan Mata Kuliah harus sudah diimport.",
+        "Data Dosen harus sudah diimport.",
         true,
         List.of(
             Kolom.teks("semesterAkademik", "4 digit tahun ajaran, contoh: 2627 untuk 2026/2027.", "2627"),
             Kolom.teks("semesterSaatIni", "Jenis semester: 1 = Ganjil, 2 = Genap.", "1"),
-            Kolom.teks("idMatkul", "Kode mata kuliah yang sudah terdaftar.", "IF2110"),
+            Kolom.teks("idMatkul", "Kode mata kuliah (maks. 10 karakter). Didaftarkan otomatis jika belum ada.", "IF2110"),
+            Kolom.teksOpsional("namaMatkul", "Nama mata kuliah (wajib jika kode belum terdaftar, maks. 100 karakter).", "Algoritma dan Struktur Data"),
+            Kolom.angkaOpsional("sks", "Jumlah SKS 1 sampai 24 (wajib jika kode belum terdaftar).", "4"),
             Kolom.teks("nomorIndukDosen", "Nomor induk dosen yang sudah terdaftar.", "1975031501"),
             Kolom.teks("kodeKelas", "Kode kelas, maks. 5 karakter huruf/angka.", "A")
         )
@@ -123,6 +125,10 @@ public enum ImportJenis {
 
         static Kolom angka(String nama, String keterangan, String contoh) {
             return new Kolom(nama, Tipe.ANGKA, true, keterangan, contoh, List.of());
+        }
+
+        static Kolom angkaOpsional(String nama, String keterangan, String contoh) {
+            return new Kolom(nama, Tipe.ANGKA, false, keterangan, contoh, List.of());
         }
 
         static Kolom tanggal(String nama, String keterangan, String contoh) {

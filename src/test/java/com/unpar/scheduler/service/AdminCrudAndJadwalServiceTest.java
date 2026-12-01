@@ -252,16 +252,36 @@ class AdminCrudAndJadwalServiceTest {
             new KelasRequestDTO("26271", "if2110", "1975031501", "a", null)
         );
         assertEquals(101, created.idKelas());
+        assertEquals(4, created.sks());
         assertEquals("A", created.kodeKelas());
         assertNull(created.nomorIndukPenanggungJawab());
 
+        when(mataKuliahRepository.findById("IF4100")).thenReturn(Optional.empty());
+        when(mataKuliahRepository.save(any(MataKuliah.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(mataKuliahBukaRepository.findByMatkulAndSemesterWithDetails("IF4100", "26271")).thenReturn(Optional.empty());
+        KelasAdminDTO autoCreatedMk = jadwalService.tambahKelas(
+            new KelasRequestDTO("26271", "if4100", "1975031501", "A", null, "Topik Khusus", 3)
+        );
+        assertEquals("IF4100", autoCreatedMk.idMatkul());
+        assertEquals("Topik Khusus", autoCreatedMk.namaMatkul());
+        assertEquals(3, autoCreatedMk.sks());
+
         MataKuliahBuka mkb = new MataKuliahBuka(1, mk, "26271", koordinator);
         Kelas kelas = new Kelas(101, mkb, "A", koordinator);
+        when(kelasRepository.findByIdWithDetails(101)).thenReturn(Optional.of(kelas));
+        KelasAdminDTO updatedKelas = jadwalService.ubahKelas(
+            101,
+            new KelasRequestDTO("26271", "IF2110", "1975031501", "B", null, "Algoritma Lanjut", 4)
+        );
+        assertEquals("Algoritma Lanjut", updatedKelas.namaMatkul());
+        assertEquals(4, updatedKelas.sks());
+        assertEquals("B", updatedKelas.kodeKelas());
+
         when(mataKuliahBukaRepository.findByMatkulAndSemesterWithDetails("IF2110", "26271")).thenReturn(Optional.of(mkb));
-        when(kelasRepository.existsByMataKuliahBuka_IdMatkulBukaAndKodeKelasIgnoreCase(1, "A")).thenReturn(true);
+        when(kelasRepository.existsByMataKuliahBuka_IdMatkulBukaAndKodeKelasIgnoreCase(1, "B")).thenReturn(true);
         assertThrows(
             AdminException.class,
-            () -> jadwalService.tambahKelas(new KelasRequestDTO("26271", "IF2110", "1975031501", "A", null))
+            () -> jadwalService.tambahKelas(new KelasRequestDTO("26271", "IF2110", "1975031501", "B", null))
         );
 
         when(kelasRepository.findByIdWithDetails(101)).thenReturn(Optional.of(kelas));

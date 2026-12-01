@@ -5,6 +5,17 @@ public record KelasRequestDTO(
     String idMatkul,
     String nomorIndukKoordinator,
     String kodeKelas,
-    String nomorIndukPenanggungJawab
+    String nomorIndukPenanggungJawab,
+    String namaMatkul,
+    Integer sks
 ) {
+    public KelasRequestDTO(
+        String semesterAkademik,
+        String idMatkul,
+        String nomorIndukKoordinator,
+        String kodeKelas,
+        String nomorIndukPenanggungJawab
+    ) {
+        this(semesterAkademik, idMatkul, nomorIndukKoordinator, kodeKelas, nomorIndukPenanggungJawab, null, null);
+    }
 }

@@ -85,10 +85,9 @@ public class AdminJadwalService {
         String kodeKelas = AdminInputValidator.kodeKelasWajib(request.kodeKelas());
         String nidPj = AdminInputValidator.identitasOpsional(request.nomorIndukPenanggungJawab(), "Nomor induk penanggung jawab");
 
-        MataKuliah matkul = mataKuliahRepository.findById(idMatkul)
-            .orElseThrow(() -> AdminException.notFound("Mata kuliah '" + idMatkul + "' tidak ditemukan."));
         Dosen koordinator = cariDosenWajib(nidKoordinator, "Dosen koordinator");
         Dosen penanggungJawab = nidPj == null ? null : cariDosenWajib(nidPj, "Dosen penanggung jawab");
+        MataKuliah matkul = upsertMataKuliah(idMatkul, request.namaMatkul(), request.sks());
 
         Optional<MataKuliahBuka> mkbLama = mataKuliahBukaRepository.findByMatkulAndSemesterWithDetails(idMatkul, semester);
         MataKuliahBuka mkb;
@@ -137,12 +136,43 @@ public class AdminJadwalService {
             );
         }
 
+        sinkronkanMataKuliah(mkb.getMatakuliah(), request.namaMatkul(), request.sks());
         mkb.setKoordinator(koordinator);
         mataKuliahBukaRepository.save(mkb);
 
         kelas.setKodeKelas(kodeKelas);
         kelas.setPenanggungJawab(penanggungJawab);
         return toKelasDto(kelasRepository.save(kelas));
+    }
+
+    private MataKuliah upsertMataKuliah(String idMatkul, String rawNama, Integer rawSks) {
+        MataKuliah matkul = mataKuliahRepository.findById(idMatkul).orElse(null);
+        if (matkul == null) {
+            String nama = AdminInputValidator.teksWajib(rawNama, "Nama mata kuliah", 100);
+            short sks = AdminInputValidator.sksWajib(rawSks);
+            return mataKuliahRepository.save(new MataKuliah(idMatkul, nama, sks));
+        }
+        return sinkronkanMataKuliah(matkul, rawNama, rawSks);
+    }
+
+    private MataKuliah sinkronkanMataKuliah(MataKuliah matkul, String rawNama, Integer rawSks) {
+        boolean changed = false;
+        String namaBersih = AdminInputValidator.trimOrNull(rawNama);
+        if (namaBersih != null) {
+            String nama = AdminInputValidator.teksWajib(namaBersih, "Nama mata kuliah", 100);
+            if (!nama.equals(matkul.getNama())) {
+                matkul.setNama(nama);
+                changed = true;
+            }
+        }
+        if (rawSks != null) {
+            short sks = AdminInputValidator.sksWajib(rawSks);
+            if (matkul.getSks() == null || matkul.getSks() != sks) {
+                matkul.setSks(sks);
+                changed = true;
+            }
+        }
+        return changed ? mataKuliahRepository.save(matkul) : matkul;
     }
 
     @Transactional
@@ -499,6 +529,7 @@ public class AdminJadwalService {
             mkb.getSemesterAkademik().trim(),
             mk.getIdMatkul().trim(),
             mk.getNama(),
+            mk.getSks() == null ? null : (int) mk.getSks(),
             kelas.getKodeKelas().trim(),
             koordinator.getNomorIndukDosen().trim(),
             koordinator.getNama(),
