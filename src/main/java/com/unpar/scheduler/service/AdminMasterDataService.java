@@ -41,7 +41,7 @@ public class AdminMasterDataService {
      * Definisi query daftar satu jenis data. Ekspresi {@code select} harus berurutan sama
      * dengan {@code kolom}.
      */
-    private record Spesifikasi(List<String> kolom, String select, String from,
+    private record Spesifikasi(List<String> kolom, String select, String idExpr, String from,
                                String cari, String kolomSemester, String urut) {
     }
 
@@ -111,7 +111,8 @@ public class AdminMasterDataService {
         }
 
         Query hitung = em.createQuery("SELECT COUNT(*)" + dari);
-        Query isi = em.createQuery("SELECT " + spek.select() + dari + " ORDER BY " + spek.urut());
+        Query isi = em.createQuery("SELECT " + spek.select() + ", " + spek.idExpr() + dari
+            + " ORDER BY " + spek.urut());
         for (Query query : List.of(hitung, isi)) {
             query.setParameter("q", "%" + q + "%");
             if (!filterSemester.isEmpty()) {
@@ -129,6 +130,8 @@ public class AdminMasterDataService {
             for (int i = 0; i < spek.kolom().size(); i++) {
                 peta.put(spek.kolom().get(i), format(nilai[i]));
             }
+            // Pengenal baris untuk aksi Edit/Hapus (kunci alami, atau id baris untuk kelas/kuliah/ujian).
+            peta.put("id", format(nilai[spek.kolom().size()]));
             baris.add(peta);
         }
 
@@ -157,6 +160,7 @@ public class AdminMasterDataService {
             case DOSEN -> new Spesifikasi(
                 List.of("nomorIndukDosen", "nama", "email"),
                 "d.nomorIndukDosen, d.nama, a.email",
+                "d.nomorIndukDosen",
                 "Dosen d JOIN d.akun a",
                 "LOWER(d.nomorIndukDosen) LIKE :q OR LOWER(d.nama) LIKE :q OR LOWER(a.email) LIKE :q",
                 null,
@@ -165,6 +169,7 @@ public class AdminMasterDataService {
             case MAHASISWA -> new Spesifikasi(
                 List.of("npm", "nama", "email"),
                 "m.npm, m.nama, a.email",
+                "m.npm",
                 "Mahasiswa m JOIN m.akun a",
                 "LOWER(m.npm) LIKE :q OR LOWER(m.nama) LIKE :q OR LOWER(a.email) LIKE :q",
                 null,
@@ -173,6 +178,7 @@ public class AdminMasterDataService {
             case MATA_KULIAH -> new Spesifikasi(
                 List.of("idMatkul", "nama", "sks"),
                 "mk.idMatkul, mk.nama, mk.sks",
+                "mk.idMatkul",
                 "MataKuliah mk",
                 "LOWER(mk.idMatkul) LIKE :q OR LOWER(mk.nama) LIKE :q",
                 null,
@@ -182,6 +188,7 @@ public class AdminMasterDataService {
                 List.of("semesterAkademik", "idMatkul", "namaMatkul", "nomorIndukKoordinator",
                     "kodeKelas", "nomorIndukPenanggungJawab"),
                 "mkb.semesterAkademik, mk.idMatkul, mk.nama, kor.nomorIndukDosen, k.kodeKelas, pj.nomorIndukDosen",
+                "k.idKelas",
                 "Kelas k JOIN k.mataKuliahBuka mkb JOIN mkb.matakuliah mk JOIN mkb.koordinator kor "
                     + "LEFT JOIN k.penanggungJawab pj",
                 "LOWER(mk.idMatkul) LIKE :q OR LOWER(mk.nama) LIKE :q OR LOWER(kor.nomorIndukDosen) LIKE :q "
@@ -194,6 +201,7 @@ public class AdminMasterDataService {
                     "jamMulai", "jamSelesai", "ruangan", "tipePertemuan"),
                 "mkb.semesterAkademik, mk.idMatkul, k.kodeKelas, d.nomorIndukDosen, ku.hari, "
                     + "ku.jamMulai, ku.jamSelesai, ku.ruangan, ku.tipePertemuan",
+                "ku.idKuliah",
                 "Kuliah ku JOIN ku.kelas k JOIN k.mataKuliahBuka mkb JOIN mkb.matakuliah mk "
                     + "JOIN ku.dosenPengajar d",
                 "LOWER(mk.idMatkul) LIKE :q OR LOWER(mk.nama) LIKE :q OR LOWER(d.nomorIndukDosen) LIKE :q "
@@ -204,6 +212,7 @@ public class AdminMasterDataService {
             case JADWAL_UJIAN -> new Spesifikasi(
                 List.of("semesterAkademik", "idMatkul", "jenisUjian", "tanggal", "jamMulai", "jamSelesai", "ruangan"),
                 "mkb.semesterAkademik, mk.idMatkul, u.jenisUjian, u.tanggal, u.jamMulai, u.jamSelesai, u.ruangan",
+                "u.idUjian",
                 "Ujian u JOIN u.mataKuliahBuka mkb JOIN mkb.matakuliah mk",
                 "LOWER(mk.idMatkul) LIKE :q OR LOWER(mk.nama) LIKE :q OR LOWER(u.ruangan) LIKE :q "
                     + "OR LOWER(u.jenisUjian) LIKE :q",

@@ -58,11 +58,6 @@ public class MahasiswaImportHandler extends AbstractAccountImportHandler {
                 }
 
                 @Override
-                public void ubahNama(String nama) {
-                    m.setNama(nama);
-                }
-
-                @Override
                 public Akun akun() {
                     return m.getAkun();
                 }

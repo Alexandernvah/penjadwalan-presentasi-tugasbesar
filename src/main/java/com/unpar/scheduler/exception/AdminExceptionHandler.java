@@ -6,6 +6,7 @@ import com.unpar.scheduler.controller.AdminMasterDataController;
 import com.unpar.scheduler.dto.admin.ApiErrorDTO;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
@@ -38,6 +39,12 @@ public class AdminExceptionHandler {
         return ResponseEntity.status(ex.getStatus()).body(
             new ApiErrorDTO(ex.getStatus().name(), ex.getMessage(), 0, List.of())
         );
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorDTO> handleBodyTidakTerbaca(HttpMessageNotReadableException ex) {
+        return ResponseEntity.badRequest().body(new ApiErrorDTO(
+            HttpStatus.BAD_REQUEST.name(), "Isi permintaan tidak valid atau kosong.", 0, List.of()));
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)

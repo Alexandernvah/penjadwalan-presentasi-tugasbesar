@@ -34,6 +34,14 @@ public final class ImportErrors {
         return total;
     }
 
+    /** Seperti {@link #throwIfAny()} tetapi dengan pesan untuk form Edit. */
+    public void throwIfAnyEdit() {
+        if (total > 0) {
+            List<ImportErrorDTO> terurut = new ArrayList<>(rincian);
+            throw ImportException.editTidakValid(total, terurut);
+        }
+    }
+
     /** Melempar {@link ImportException} (transaksi di-rollback) bila ada kesalahan. */
     public void throwIfAny() {
         if (total > 0) {

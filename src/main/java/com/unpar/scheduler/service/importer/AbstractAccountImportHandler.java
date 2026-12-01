@@ -21,8 +21,9 @@ import java.util.stream.Collectors;
 /**
  * Dasar import data Dosen dan Mahasiswa: memvalidasi identitas/nama/email, menjaga keunikan
  * email (dalam file maupun terhadap database), dan membuat akun login untuk setiap
- * identitas baru (TC-AD.11). Akun yang sudah ada tidak pernah di-reset passwordnya maupun
- * diubah status aktifnya oleh import ulang.
+ * identitas baru (TC-AD.11). Identitas yang sudah ada dan datanya identik dilewati; bila
+ * datanya berbeda, baris ditolak (ID harus baru) sehingga data lama tidak tertimpa. Akun yang
+ * sudah ada tidak pernah di-reset passwordnya maupun diubah status aktifnya oleh import.
  */
 abstract class AbstractAccountImportHandler implements ImportHandler {
 
@@ -32,8 +33,6 @@ abstract class AbstractAccountImportHandler implements ImportHandler {
     /** Pandangan seragam atas entitas Dosen/Mahasiswa yang sudah tersimpan. */
     protected interface Profil {
         String nama();
-
-        void ubahNama(String nama);
 
         Akun akun();
     }
@@ -104,11 +103,18 @@ abstract class AbstractAccountImportHandler implements ImportHandler {
                 .collect(Collectors.toMap(a -> a.getEmail().toLowerCase(Locale.ROOT), a -> a, (a, b) -> a));
 
             for (Isian i : sah) {
-                Akun pemilik = emailDiDb.get(i.email());
                 Profil profil = ada.get(i.id());
-                boolean milikSendiri = pemilik != null && profil != null
-                    && pemilik.getIdAkun().equals(profil.akun().getIdAkun());
-                if (pemilik != null && !milikSendiri) {
+                if (profil != null) {
+                    boolean sama = profil.nama().equals(i.nama())
+                        && profil.akun().getEmail().equalsIgnoreCase(i.email());
+                    if (!sama) {
+                        errors.add(i.baris(), kolomIdentitas(), labelIdentitas() + " '" + i.id()
+                            + "' sudah terdaftar atas nama '" + profil.nama() + "' (" + profil.akun().getEmail()
+                            + ") dengan data berbeda. " + SARAN_ID_BARU);
+                    }
+                    continue;
+                }
+                if (emailDiDb.containsKey(i.email())) {
                     errors.add(i.baris(), "email", "Email '" + i.email()
                         + "' sudah terdaftar pada akun lain. Email harus unik.");
                 }
@@ -136,20 +142,8 @@ abstract class AbstractAccountImportHandler implements ImportHandler {
                 continue;
             }
 
-            boolean berubah = false;
-            if (!profil.nama().equals(i.nama())) {
-                profil.ubahNama(i.nama());
-                berubah = true;
-            }
-            if (!profil.akun().getEmail().equalsIgnoreCase(i.email())) {
-                profil.akun().setEmail(i.email());
-                berubah = true;
-            }
-            if (berubah) {
-                hitung.diperbarui();
-            } else {
-                hitung.tidakBerubah();
-            }
+            // Identitas sudah ada dengan data identik (data berbeda sudah ditolak di atas).
+            hitung.tidakBerubah();
         }
         em.flush();
 

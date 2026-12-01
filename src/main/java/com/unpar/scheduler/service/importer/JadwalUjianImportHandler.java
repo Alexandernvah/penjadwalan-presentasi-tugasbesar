@@ -105,8 +105,8 @@ public class JadwalUjianImportHandler implements ImportHandler {
                     + i.semester() + ". Import Mata Kuliah Buka & Kelas terlebih dahulu.");
             }
         }
-        errors.throwIfAny();
 
+        // Ujian yang sudah ada: identik dilewati, berbeda ditolak (ID harus baru).
         Map<String, Ujian> ada = new HashMap<>();
         if (!mkb.isEmpty()) {
             Map<Integer, String> kunciPerId = new HashMap<>();
@@ -116,24 +116,28 @@ public class JadwalUjianImportHandler implements ImportHandler {
                 ada.put(kunciMkb + "|" + u.getJenisUjian().trim() + "|" + u.getRuangan(), u);
             }
         }
+        for (Isian i : sah) {
+            Ujian lama = ada.get(i.kunciUjian());
+            if (lama != null && !(lama.getTanggal().equals(i.tanggal())
+                && lama.getJamMulai().equals(i.jamMulai())
+                && lama.getJamSelesai().equals(i.jamSelesai()))) {
+                errors.add(i.baris(), "ruangan", i.jenis() + " " + i.idMatkul() + " semester " + i.semester()
+                    + " di ruangan " + i.ruangan() + " sudah terdaftar dengan jadwal berbeda ("
+                    + lama.getTanggal() + ", " + lama.getJamMulai() + "-" + lama.getJamSelesai() + "). "
+                    + SARAN_ID_BARU);
+            }
+        }
+        errors.throwIfAny();
 
         ImportCounter hitung = new ImportCounter();
         for (Isian i : sah) {
-            Ujian lama = ada.get(i.kunciUjian());
-            if (lama == null) {
-                em.persist(new Ujian(null, mkb.get(i.kunciMkb()), i.jenis(), i.tanggal(),
-                    i.jamMulai(), i.jamSelesai(), i.ruangan()));
-                hitung.dibuat();
-            } else if (lama.getTanggal().equals(i.tanggal())
-                && lama.getJamMulai().equals(i.jamMulai())
-                && lama.getJamSelesai().equals(i.jamSelesai())) {
+            if (ada.containsKey(i.kunciUjian())) {
                 hitung.tidakBerubah();
-            } else {
-                lama.setTanggal(i.tanggal());
-                lama.setJamMulai(i.jamMulai());
-                lama.setJamSelesai(i.jamSelesai());
-                hitung.diperbarui();
+                continue;
             }
+            em.persist(new Ujian(null, mkb.get(i.kunciMkb()), i.jenis(), i.tanggal(),
+                i.jamMulai(), i.jamSelesai(), i.ruangan()));
+            hitung.dibuat();
         }
         em.flush();
         return hitung.hasil(jenis(), baris.size(), null);

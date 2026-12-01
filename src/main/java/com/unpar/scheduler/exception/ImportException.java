@@ -49,6 +49,13 @@ public class ImportException extends RuntimeException {
         return new ImportException(Kode.DATA_TIDAK_VALID, message, totalError, errors);
     }
 
+    /** Perubahan data lewat form Edit ditolak (bukan import berkas). */
+    public static ImportException editTidakValid(int totalError, List<ImportErrorDTO> errors) {
+        String message = "Perubahan ditolak: ditemukan " + totalError + " kesalahan pada isian. "
+            + "Data belum diubah. Perbaiki isian lalu simpan kembali.";
+        return new ImportException(Kode.DATA_TIDAK_VALID, message, totalError, errors);
+    }
+
     public Kode getKode() {
         return kode;
     }

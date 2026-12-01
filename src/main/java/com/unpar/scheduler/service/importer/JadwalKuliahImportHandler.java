@@ -41,6 +41,13 @@ public class JadwalKuliahImportHandler implements ImportHandler {
         }
     }
 
+    private static boolean sama(Kuliah lama, Isian i) {
+        return lama.getDosenPengajar().getNomorIndukDosen().trim().equals(i.pengajar())
+            && lama.getJamSelesai().equals(i.jamSelesai())
+            && lama.getRuangan().equals(i.ruangan())
+            && lama.getTipePertemuan().equals(i.tipe());
+    }
+
     private final KelasRepository kelasRepository;
     private final KuliahRepository kuliahRepository;
     private final DosenRepository dosenRepository;
@@ -121,8 +128,8 @@ public class JadwalKuliahImportHandler implements ImportHandler {
                     + "' belum terdaftar. Import Data Dosen terlebih dahulu.");
             }
         }
-        errors.throwIfAny();
 
+        // Sesi yang sudah ada: identik dilewati, berbeda ditolak (ID harus baru).
         Map<String, Kuliah> sesiAda = new HashMap<>();
         if (!kelas.isEmpty()) {
             Set<Integer> idKelas = kelas.values().stream().map(Kelas::getIdKelas).collect(Collectors.toSet());
@@ -133,31 +140,27 @@ public class JadwalKuliahImportHandler implements ImportHandler {
                 sesiAda.put(kunciKelas + "|" + k.getHari() + "|" + k.getJamMulai(), k);
             }
         }
+        for (Isian i : sah) {
+            Kuliah lama = sesiAda.get(i.kunciSesi());
+            if (lama != null && !sama(lama, i)) {
+                errors.add(i.baris(), "jamMulai", "Sesi kelas " + i.kodeKelas() + " " + i.idMatkul()
+                    + " pada hari " + i.hari() + " jam " + i.jamMulai() + " sudah terdaftar dengan data berbeda ("
+                    + lama.getDosenPengajar().getNomorIndukDosen().trim() + ", " + lama.getJamMulai() + "-"
+                    + lama.getJamSelesai() + ", " + lama.getRuangan() + ", " + lama.getTipePertemuan() + "). "
+                    + SARAN_ID_BARU);
+            }
+        }
+        errors.throwIfAny();
 
         ImportCounter hitung = new ImportCounter();
         for (Isian i : sah) {
-            Kuliah lama = sesiAda.get(i.kunciSesi());
-            Dosen pengajar = dosen.get(i.pengajar());
-            if (lama == null) {
-                em.persist(new Kuliah(null, kelas.get(i.kunciKelas()), pengajar,
-                    i.hari(), i.jamMulai(), i.jamSelesai(), i.ruangan(), i.tipe()));
-                hitung.dibuat();
+            if (sesiAda.containsKey(i.kunciSesi())) {
+                hitung.tidakBerubah();
                 continue;
             }
-
-            boolean sama = lama.getDosenPengajar().getNomorIndukDosen().trim().equals(i.pengajar())
-                && lama.getJamSelesai().equals(i.jamSelesai())
-                && lama.getRuangan().equals(i.ruangan())
-                && lama.getTipePertemuan().equals(i.tipe());
-            if (sama) {
-                hitung.tidakBerubah();
-            } else {
-                lama.setDosenPengajar(pengajar);
-                lama.setJamSelesai(i.jamSelesai());
-                lama.setRuangan(i.ruangan());
-                lama.setTipePertemuan(i.tipe());
-                hitung.diperbarui();
-            }
+            em.persist(new Kuliah(null, kelas.get(i.kunciKelas()), dosen.get(i.pengajar()),
+                i.hari(), i.jamMulai(), i.jamSelesai(), i.ruangan(), i.tipe()));
+            hitung.dibuat();
         }
         em.flush();
         return hitung.hasil(jenis(), baris.size(), null);

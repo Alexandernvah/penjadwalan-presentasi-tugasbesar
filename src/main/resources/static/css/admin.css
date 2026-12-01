@@ -201,6 +201,7 @@
 
 .jenis-info {
   font-size: 0.875rem;
+  margin-bottom: 1rem;
 }
 
 .jenis-prasyarat {
@@ -286,4 +287,86 @@
 .pagination-buttons .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+
+/* Kolom Aksi pada tabel Data Tersimpan */
+.aksi-sel {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.aksi-sel .btn + .btn {
+  margin-left: 0.375rem;
+}
+
+/* Modal Edit / Hapus */
+.caution-box {
+  margin-bottom: 1rem;
+}
+
+.caution-list {
+  margin: 0.375rem 0 0 1.125rem;
+  padding: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.edit-konteks {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 0.875rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--bg-muted);
+  border-radius: var(--radius-md);
+  font-size: 0.8125rem;
+}
+
+.edit-konteks dt {
+  color: var(--text-muted);
+}
+
+.edit-konteks dd {
+  margin: 0;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1rem;
+}
+
+.edit-grid .form-group-lebar {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .edit-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.form-control.is-invalid {
+  border-color: var(--danger);
+}
+
+.field-error {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--danger);
+}
+
+.dampak-daftar {
+  margin: 0.5rem 0 0.75rem 1.125rem;
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+.dampak-catatan {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
 }

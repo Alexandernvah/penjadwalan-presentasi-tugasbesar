@@ -28,6 +28,11 @@ import java.util.stream.Collectors;
  * Import Mata Kuliah Buka & Kelas (satu baris per kelas).
  * Kunci alami: mata kuliah buka = (idMatkul, semesterAkademik); kelas = (mata kuliah buka, kodeKelas).
  * Semester baru menghasilkan baris baru sehingga data semester sebelumnya tidak tertimpa (TC-AD.10).
+ * <p>
+ * Aturan: satu mata kuliah hanya dibuka SATU kali per semester (satu {@code idMatkulBuka}; dijaga juga oleh
+ * UNIQUE (id_matkul, semester_akademik) di basis data), tetapi satu pembukaan boleh memiliki banyak kelas.
+ * Baris untuk pembukaan yang sudah ada hanya boleh menambah kelas baru dengan koordinator yang sama;
+ * kelas yang sudah ada dan identik dilewati; yang berbeda ditolak (ID harus baru).
  */
 @Component
 public class MataKuliahBukaImportHandler implements ImportHandler {
@@ -133,9 +138,8 @@ public class MataKuliahBukaImportHandler implements ImportHandler {
                     + i.penanggungJawab() + "' belum terdaftar. Import Data Dosen terlebih dahulu.");
             }
         }
-        errors.throwIfAny();
 
-        // Upsert.
+        // Pembukaan & kelas yang sudah ada pada semester terkait.
         Set<String> semester = sah.stream().map(Isian::semester).collect(Collectors.toSet());
         Map<String, MataKuliahBuka> mkbAda = new HashMap<>();
         Map<String, Kelas> kelasAda = new HashMap<>();
@@ -150,42 +154,50 @@ public class MataKuliahBukaImportHandler implements ImportHandler {
             }
         }
 
+        // Satu mata kuliah hanya dibuka satu kali per semester; kelas yang sudah ada tidak boleh berubah.
+        for (Isian i : sah) {
+            MataKuliahBuka mkb = mkbAda.get(i.kunciMkb());
+            if (mkb != null) {
+                String koordinatorLama = mkb.getKoordinator().getNomorIndukDosen().trim();
+                if (!koordinatorLama.equals(i.koordinator())) {
+                    errors.add(i.baris(), "nomorIndukKoordinator", "Mata kuliah " + i.idMatkul()
+                        + " sudah dibuka pada semester " + i.semester() + " dengan koordinator " + koordinatorLama
+                        + ". Satu mata kuliah hanya dibuka satu kali per semester (boleh banyak kelas, tetapi "
+                        + "koordinatornya satu). " + SARAN_ID_BARU);
+                    continue;
+                }
+            }
+            Kelas kelas = kelasAda.get(i.kunciKelas());
+            if (kelas != null) {
+                String pjLama = kelas.getPenanggungJawab() == null
+                    ? null : kelas.getPenanggungJawab().getNomorIndukDosen().trim();
+                if (!Objects.equals(pjLama, i.penanggungJawab())) {
+                    errors.add(i.baris(), "kodeKelas", "Kelas " + i.kodeKelas() + " mata kuliah " + i.idMatkul()
+                        + " semester " + i.semester() + " sudah terdaftar dengan penanggung jawab "
+                        + (pjLama == null ? "(kosong)" : pjLama) + " (data berbeda). " + SARAN_ID_BARU);
+                }
+            }
+        }
+        errors.throwIfAny();
+
         ImportCounter hitung = new ImportCounter();
         for (Isian i : sah) {
-            boolean berubah = false;
-
-            MataKuliahBuka mkb = mkbAda.get(i.kunciMkb());
-            Dosen koordinator = dosen.get(i.koordinator());
-            if (mkb == null) {
-                mkb = new MataKuliahBuka(null, matkul.get(i.idMatkul()), i.semester(), koordinator);
-                em.persist(mkb);
-                mkbAda.put(i.kunciMkb(), mkb);
-            } else if (!mkb.getKoordinator().getNomorIndukDosen().trim().equals(i.koordinator())) {
-                mkb.setKoordinator(koordinator);
-                berubah = true;
-            }
-
-            Dosen pj = i.penanggungJawab() == null ? null : dosen.get(i.penanggungJawab());
-            Kelas kelas = kelasAda.get(i.kunciKelas());
-            if (kelas == null) {
-                kelas = new Kelas(null, mkb, i.kodeKelas(), pj);
-                em.persist(kelas);
-                kelasAda.put(i.kunciKelas(), kelas);
-                hitung.dibuat();
+            if (kelasAda.containsKey(i.kunciKelas())) {
+                hitung.tidakBerubah();   // kelas sudah ada dengan data identik
                 continue;
             }
 
-            String pjLama = kelas.getPenanggungJawab() == null
-                ? null : kelas.getPenanggungJawab().getNomorIndukDosen().trim();
-            if (!Objects.equals(pjLama, i.penanggungJawab())) {
-                kelas.setPenanggungJawab(pj);
-                berubah = true;
+            MataKuliahBuka mkb = mkbAda.get(i.kunciMkb());
+            if (mkb == null) {
+                mkb = new MataKuliahBuka(null, matkul.get(i.idMatkul()), i.semester(), dosen.get(i.koordinator()));
+                em.persist(mkb);
+                mkbAda.put(i.kunciMkb(), mkb);
             }
-            if (berubah) {
-                hitung.diperbarui();
-            } else {
-                hitung.tidakBerubah();
-            }
+            Dosen pj = i.penanggungJawab() == null ? null : dosen.get(i.penanggungJawab());
+            Kelas kelas = new Kelas(null, mkb, i.kodeKelas(), pj);
+            em.persist(kelas);
+            kelasAda.put(i.kunciKelas(), kelas);
+            hitung.dibuat();
         }
         em.flush();
         return hitung.hasil(jenis(), baris.size(), null);

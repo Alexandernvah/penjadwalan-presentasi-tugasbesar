@@ -15,7 +15,9 @@
     halaman: 1,
     ukuran: 10,
     sedangUpload: false,
-    nomorMuat: 0        // mencegah respons lama menimpa respons baru
+    nomorMuat: 0,       // mencegah respons lama menimpa respons baru
+    baris: [],          // baris yang sedang tampil (untuk Edit/Hapus)
+    target: null        // { jenis, baris } yang sedang diedit/dihapus
   };
 
   const el = {
@@ -39,7 +41,20 @@
     semester: $('data-semester-select'),
     thead: $('data-thead-row'),
     tbody: $('data-tbody'),
-    paginasi: $('data-pagination')
+    paginasi: $('data-pagination'),
+    modalEdit: $('modal-edit'),
+    editForm: $('edit-form'),
+    editJudul: $('modal-edit-title'),
+    editPeringatan: $('edit-peringatan'),
+    editKonteks: $('edit-konteks'),
+    editFields: $('edit-fields'),
+    editError: $('edit-error'),
+    editSimpan: $('edit-simpan'),
+    modalHapus: $('modal-hapus'),
+    hapusRingkasan: $('hapus-ringkasan'),
+    hapusDampak: $('hapus-dampak'),
+    hapusError: $('hapus-error'),
+    hapusYa: $('hapus-ya')
   };
 
   /* ---------- Ringkasan ---------- */
@@ -221,8 +236,8 @@
   }
 
   function tampilkanSukses(r) {
-    const ringkas = `${UI.formatAngka(r.totalBaris)} baris diproses · ${UI.formatAngka(r.dibuat)} baru · `
-      + `${UI.formatAngka(r.diperbarui)} diperbarui · ${UI.formatAngka(r.tidakBerubah)} tidak berubah`;
+    const ringkas = `${UI.formatAngka(r.totalBaris)} baris diproses · ${UI.formatAngka(r.dibuat)} data baru ditambahkan · `
+      + `${UI.formatAngka(r.tidakBerubah)} sudah ada dengan isi sama (dilewati)`;
     el.hasil.className = 'import-result import-result-sukses';
     el.hasil.innerHTML = `
       <div class="import-result-judul">✅ ${UI.escapeHtml(r.pesan)}</div>
@@ -281,18 +296,314 @@
   }
 
   function renderTabel(r) {
-    el.thead.innerHTML = r.kolom.map((k) => `<th scope="col">${UI.escapeHtml(k)}</th>`).join('');
+    state.baris = r.baris;
+    const jumlahKolom = r.kolom.length + 1;
+    el.thead.innerHTML = r.kolom.map((k) => `<th scope="col">${UI.escapeHtml(k)}</th>`).join('')
+      + '<th scope="col" class="text-right">Aksi</th>';
     if (!r.baris.length) {
-      el.tbody.innerHTML = `<tr><td colspan="${r.kolom.length}" class="text-center text-muted">Belum ada data. Unggah berkas Excel untuk mengisi.</td></tr>`;
+      el.tbody.innerHTML = `<tr><td colspan="${jumlahKolom}" class="text-center text-muted">Belum ada data. Unggah berkas Excel untuk mengisi.</td></tr>`;
     } else {
-      el.tbody.innerHTML = r.baris.map((b) =>
-        `<tr>${r.kolom.map((k) => `<td>${b[k] == null || b[k] === '' ? '–' : UI.escapeHtml(b[k])}</td>`).join('')}</tr>`
+      el.tbody.innerHTML = r.baris.map((b, i) => `<tr>`
+        + r.kolom.map((k) => `<td>${b[k] == null || b[k] === '' ? '–' : UI.escapeHtml(b[k])}</td>`).join('')
+        + `<td class="aksi-sel">
+             <button type="button" class="btn btn-secondary btn-sm btn-aksi-edit" data-idx="${i}" aria-label="Edit data baris ${i + 1}">✏️ Edit</button>
+             <button type="button" class="btn btn-danger btn-sm btn-aksi-hapus" data-idx="${i}" aria-label="Hapus data baris ${i + 1}">🗑️ Hapus</button>
+           </td></tr>`
       ).join('');
     }
     UI.renderPaginasi(el.paginasi, r.halaman, r.totalHalaman, r.totalBaris, (h) => {
       state.halaman = h;
       muatData();
     });
+  }
+
+  /* ---------- Edit & Hapus data tersimpan ---------- */
+
+  const HARI = [[1, 'Senin'], [2, 'Selasa'], [3, 'Rabu'], [4, 'Kamis'], [5, 'Jumat'], [6, 'Sabtu'], [7, 'Minggu']];
+  const JENIS_UJIAN = [['UTS', 'UTS'], ['UAS', 'UAS']];
+  const PERINGATAN_UMUM = 'Perubahan langsung berlaku dan tidak bisa dibatalkan. Periksa kembali isian sebelum menyimpan.';
+
+  /** Isian yang boleh diubah per jenis. Kunci identitas (NID, NPM, ID mata kuliah, semester) sengaja tidak bisa diubah. */
+  const FORM_EDIT = {
+    dosen: {
+      judul: 'Edit Dosen',
+      konteks: [['nomorIndukDosen', 'NID']],
+      isian: [
+        { k: 'nama', label: 'Nama', tipe: 'text', maks: 100, lebar: true },
+        { k: 'email', label: 'Email', tipe: 'email', maks: 100, lebar: true,
+          bantuan: 'Email dipakai untuk masuk ke sistem.' }
+      ],
+      peringatan: ['Mengganti email berarti dosen harus masuk dengan email yang baru. Email lama tidak bisa dipakai lagi.']
+    },
+    mahasiswa: {
+      judul: 'Edit Mahasiswa',
+      konteks: [['npm', 'NPM']],
+      isian: [
+        { k: 'nama', label: 'Nama', tipe: 'text', maks: 100, lebar: true },
+        { k: 'email', label: 'Email', tipe: 'email', maks: 100, lebar: true,
+          bantuan: 'Email dipakai untuk masuk ke sistem.' }
+      ],
+      peringatan: ['Mengganti email berarti mahasiswa harus masuk dengan email yang baru. Email lama tidak bisa dipakai lagi.']
+    },
+    'mata-kuliah': {
+      judul: 'Edit Mata Kuliah',
+      konteks: [['idMatkul', 'ID Mata Kuliah']],
+      isian: [
+        { k: 'nama', label: 'Nama mata kuliah', tipe: 'text', maks: 100, lebar: true },
+        { k: 'sks', label: 'SKS', tipe: 'number', min: 1, max: 24 }
+      ],
+      peringatan: ['Nama dan SKS berlaku untuk semua semester tempat mata kuliah ini dibuka.']
+    },
+    'mata-kuliah-buka': {
+      judul: 'Edit Kelas',
+      konteks: [['semesterAkademik', 'Semester'], ['idMatkul', 'ID Mata Kuliah'], ['namaMatkul', 'Mata Kuliah']],
+      isian: [
+        { k: 'kodeKelas', label: 'Kode kelas', tipe: 'text', maks: 5 },
+        { k: 'nomorIndukKoordinator', label: 'NID koordinator', tipe: 'text', maks: 10,
+          bantuan: 'Berlaku untuk SEMUA kelas mata kuliah ini pada semester tersebut.' },
+        { k: 'nomorIndukPenanggungJawab', label: 'NID penanggung jawab kelas (opsional)', tipe: 'text', maks: 10, lebar: true,
+          bantuan: 'Kosongkan bila belum ada. Hanya berlaku untuk kelas ini.' }
+      ],
+      peringatan: [
+        'Satu mata kuliah hanya dibuka satu kali per semester, jadi koordinator selalu sama untuk semua kelasnya. Mengganti koordinator di sini ikut mengganti koordinator kelas lain pada mata kuliah dan semester yang sama.',
+        'NID harus sudah terdaftar sebagai dosen.'
+      ]
+    },
+    'jadwal-kuliah': {
+      judul: 'Edit Jadwal Kuliah',
+      konteks: [['semesterAkademik', 'Semester'], ['idMatkul', 'ID Mata Kuliah'], ['kodeKelas', 'Kelas']],
+      isian: [
+        { k: 'nomorIndukPengajar', label: 'NID pengajar', tipe: 'text', maks: 10, lebar: true },
+        { k: 'hari', label: 'Hari', tipe: 'select', pilihan: HARI, angka: true },
+        { k: 'ruangan', label: 'Ruangan', tipe: 'text', maks: 20 },
+        { k: 'jamMulai', label: 'Jam mulai', tipe: 'time' },
+        { k: 'jamSelesai', label: 'Jam selesai', tipe: 'time' },
+        { k: 'tipePertemuan', label: 'Tipe pertemuan', tipe: 'text', maks: 20, lebar: true,
+          bantuan: 'Contoh: Teori, Praktikum, Responsi.' }
+      ],
+      peringatan: [
+        'Jadwal presentasi yang sudah disusun tidak otomatis dihitung ulang. Setelah mengubah jadwal kuliah, periksa kembali jadwal presentasi yang terkait.',
+        'Jam selesai harus lebih besar dari jam mulai dan tidak boleh sama persis dengan sesi lain pada kelas dan hari yang sama.'
+      ]
+    },
+    'jadwal-ujian': {
+      judul: 'Edit Jadwal Ujian',
+      konteks: [['semesterAkademik', 'Semester'], ['idMatkul', 'ID Mata Kuliah']],
+      isian: [
+        { k: 'jenisUjian', label: 'Jenis ujian', tipe: 'select', pilihan: JENIS_UJIAN },
+        { k: 'ruangan', label: 'Ruangan', tipe: 'text', maks: 20 },
+        { k: 'tanggal', label: 'Tanggal', tipe: 'date', lebar: true },
+        { k: 'jamMulai', label: 'Jam mulai', tipe: 'time' },
+        { k: 'jamSelesai', label: 'Jam selesai', tipe: 'time' }
+      ],
+      peringatan: ['Pengawas yang sudah ditetapkan untuk ujian ini tetap tercatat. Pastikan jadwal baru tidak bentrok dengan jadwal mereka.']
+    }
+  };
+
+  /** Penamaan baris untuk kalimat konfirmasi hapus. */
+  function namaBaris(jenis, b) {
+    const gabung = (...bagian) => bagian.filter((x) => x != null && x !== '').join(' · ');
+    switch (jenis) {
+      case 'dosen': return gabung(b.nomorIndukDosen, b.nama);
+      case 'mahasiswa': return gabung(b.npm, b.nama);
+      case 'mata-kuliah': return gabung(b.idMatkul, b.nama);
+      case 'mata-kuliah-buka': return gabung(b.idMatkul, b.namaMatkul, `Kelas ${b.kodeKelas}`, b.semesterAkademik);
+      case 'jadwal-kuliah': return gabung(b.idMatkul, `Kelas ${b.kodeKelas}`, b.semesterAkademik, `hari ${b.hari}`, `${b.jamMulai}–${b.jamSelesai}`);
+      case 'jadwal-ujian': return gabung(b.idMatkul, b.jenisUjian, b.semesterAkademik, b.tanggal);
+      default: return String(b.id);
+    }
+  }
+
+  function bukaOverlay(overlay, fokus) {
+    overlay.classList.add('active');
+    if (fokus) setTimeout(() => fokus.focus(), 0);
+  }
+
+  function tutupOverlay(overlay) {
+    overlay.classList.remove('active');
+    state.target = null;
+  }
+
+  function ambilTarget(tombol) {
+    const b = state.baris[Number(tombol.dataset.idx)];
+    return b ? { jenis: state.aktif.kode, baris: b } : null;
+  }
+
+  /* --- Edit --- */
+
+  function bukaEdit(target) {
+    const cfg = FORM_EDIT[target.jenis];
+    if (!cfg) return;
+    state.target = target;
+    el.editJudul.textContent = cfg.judul;
+    el.editPeringatan.innerHTML = [PERINGATAN_UMUM, ...cfg.peringatan]
+      .map((t) => `<li>${UI.escapeHtml(t)}</li>`).join('');
+    el.editKonteks.innerHTML = cfg.konteks
+      .map(([k, label]) => `<dt>${UI.escapeHtml(label)}</dt><dd>${UI.escapeHtml(target.baris[k] ?? '–')}</dd>`).join('');
+    el.editFields.className = 'edit-grid';
+    el.editFields.innerHTML = cfg.isian.map((f) => htmlIsian(f, target.baris[f.k])).join('');
+    el.editError.classList.add('hidden');
+    el.editSimpan.disabled = false;
+    el.editSimpan.textContent = 'Simpan Perubahan';
+    bukaOverlay(el.modalEdit, el.editFields.querySelector('input, select'));
+  }
+
+  function htmlIsian(f, nilai) {
+    const v = nilai == null ? '' : String(nilai);
+    const id = `edit-${f.k}`;
+    const kelasGrup = `form-group${f.lebar ? ' form-group-lebar' : ''}`;
+    let kontrol;
+    if (f.tipe === 'select') {
+      const opsi = f.pilihan.map(([nilaiOpsi, label]) =>
+        `<option value="${UI.escapeHtml(nilaiOpsi)}"${String(nilaiOpsi) === v ? ' selected' : ''}>${UI.escapeHtml(label)}</option>`).join('');
+      kontrol = `<select id="${id}" name="${f.k}" class="form-control">${opsi}</select>`;
+    } else {
+      const atribut = [
+        f.maks ? `maxlength="${f.maks}"` : '',
+        f.min != null ? `min="${f.min}"` : '',
+        f.max != null ? `max="${f.max}"` : '',
+        f.tipe === 'number' ? 'step="1"' : ''
+      ].filter(Boolean).join(' ');
+      kontrol = `<input type="${f.tipe}" id="${id}" name="${f.k}" class="form-control" value="${UI.escapeHtml(v)}" ${atribut}>`;
+    }
+    return `<div class="${kelasGrup}">
+      <label class="form-label" for="${id}">${UI.escapeHtml(f.label)}</label>
+      ${kontrol}
+      ${f.bantuan ? `<span class="form-hint">${UI.escapeHtml(f.bantuan)}</span>` : ''}
+      <span class="field-error hidden" id="err-${f.k}" role="alert"></span>
+    </div>`;
+  }
+
+  function bersihkanErrorEdit() {
+    el.editError.classList.add('hidden');
+    el.editFields.querySelectorAll('.field-error').forEach((e) => { e.textContent = ''; e.classList.add('hidden'); });
+    el.editFields.querySelectorAll('.is-invalid').forEach((e) => e.classList.remove('is-invalid'));
+  }
+
+  function kumpulkanIsian(cfg) {
+    const data = {};
+    cfg.isian.forEach((f) => {
+      const kontrol = el.editFields.querySelector(`[name="${f.k}"]`);
+      const mentah = kontrol.value.trim();
+      if (f.tipe === 'number') data[f.k] = mentah === '' ? null : Number(mentah);
+      else if (f.angka) data[f.k] = mentah === '' ? null : Number(mentah);
+      else data[f.k] = mentah === '' ? null : mentah;
+    });
+    return data;
+  }
+
+  async function simpanEdit(e) {
+    e.preventDefault();
+    const target = state.target;
+    if (!target || el.editSimpan.disabled) return;
+    const cfg = FORM_EDIT[target.jenis];
+    bersihkanErrorEdit();
+    el.editSimpan.disabled = true;
+    el.editSimpan.textContent = 'Menyimpan...';
+    try {
+      const r = await UI.panggil(
+        `/api/admin/master-data/${encodeURIComponent(target.jenis)}/${encodeURIComponent(target.baris.id)}`,
+        { method: 'PUT', body: JSON.stringify(kumpulkanIsian(cfg)) });
+      tutupOverlay(el.modalEdit);
+      UI.tampilkanAlert(el.alert, 'success', r.pesan || 'Data berhasil diperbarui.');
+      await Promise.all([muatRingkasan(), muatData()]);
+    } catch (err) {
+      if (err.status === 401) return;
+      tampilkanErrorEdit(err);
+      el.editSimpan.disabled = false;
+      el.editSimpan.textContent = 'Simpan Perubahan';
+    }
+  }
+
+  function tampilkanErrorEdit(err) {
+    const daftar = (err.detail && Array.isArray(err.detail.errors)) ? err.detail.errors : [];
+    const umum = [];
+    let fokus = null;
+    daftar.forEach((x) => {
+      const kontrol = x.kolom ? el.editFields.querySelector(`[name="${x.kolom}"]`) : null;
+      const label = x.kolom ? $(`err-${x.kolom}`) : null;
+      if (kontrol && label) {
+        kontrol.classList.add('is-invalid');
+        label.textContent = x.pesan;
+        label.classList.remove('hidden');
+        if (!fokus) fokus = kontrol;
+      } else {
+        umum.push(x.pesan);
+      }
+    });
+    if (!daftar.length || umum.length) {
+      UI.tampilkanAlert(el.editError, 'danger', umum.length ? umum.join(' ') : err.message);
+      el.editError.querySelector('.alert-close')?.remove();
+    } else {
+      UI.tampilkanAlert(el.editError, 'danger', 'Perubahan belum disimpan. Perbaiki isian yang ditandai merah.');
+      el.editError.querySelector('.alert-close')?.remove();
+    }
+    if (fokus) fokus.focus();
+  }
+
+  /* --- Hapus --- */
+
+  async function bukaHapus(target) {
+    state.target = target;
+    el.hapusRingkasan.textContent = `Anda akan menghapus: ${namaBaris(target.jenis, target.baris)}`;
+    el.hapusDampak.innerHTML = '<p class="text-muted">Memeriksa data yang terkait...</p>';
+    el.hapusError.classList.add('hidden');
+    el.hapusYa.disabled = true;
+    el.hapusYa.textContent = 'Ya, Hapus Permanen';
+    bukaOverlay(el.modalHapus, null);
+    try {
+      const d = await UI.panggil(
+        `/api/admin/master-data/${encodeURIComponent(target.jenis)}/${encodeURIComponent(target.baris.id)}/dampak`);
+      if (state.target !== target) return;   // modal sudah ditutup / diganti
+      renderDampak(d);
+    } catch (err) {
+      if (state.target !== target) return;
+      el.hapusDampak.innerHTML = '';
+      UI.tampilkanAlert(el.hapusError, 'danger', err.message);
+      el.hapusError.querySelector('.alert-close')?.remove();
+    }
+  }
+
+  function renderDampak(d) {
+    const butir = (d.terkait || []).map((t) =>
+      `<li><strong>${UI.formatAngka(t.jumlah)}</strong> ${UI.escapeHtml(t.label)}</li>`).join('');
+    if (!d.bisaDihapus) {
+      el.hapusDampak.innerHTML = `
+        <div class="alert alert-danger"><div class="flex-1"><strong>Tidak dapat dihapus.</strong> ${UI.escapeHtml(d.alasanBlokir || '')}</div></div>
+        ${butir ? `<p class="mb-2">Masih dipakai oleh:</p><ul class="dampak-daftar">${butir}</ul>` : ''}
+        <p class="dampak-catatan">Lepaskan atau hapus data yang memakainya terlebih dahulu, lalu coba lagi.</p>`;
+      el.hapusYa.disabled = true;
+      return;
+    }
+    el.hapusDampak.innerHTML = `
+      <div class="alert alert-warning"><div class="flex-1"><strong>⚠️ Tindakan ini permanen dan tidak bisa dibatalkan.</strong></div></div>
+      ${butir ? `<p class="mb-2">Data berikut ikut terhapus:</p><ul class="dampak-daftar">${butir}</ul>` : '<p class="dampak-catatan">Tidak ada data lain yang ikut terhapus.</p>'}
+      ${d.catatan ? `<p class="dampak-catatan">${UI.escapeHtml(d.catatan)}</p>` : ''}`;
+    el.hapusYa.disabled = false;
+  }
+
+  async function konfirmasiHapus() {
+    const target = state.target;
+    if (!target || el.hapusYa.disabled) return;
+    el.hapusYa.disabled = true;
+    el.hapusYa.textContent = 'Menghapus...';
+    el.hapusError.classList.add('hidden');
+    try {
+      const r = await UI.panggil(
+        `/api/admin/master-data/${encodeURIComponent(target.jenis)}/${encodeURIComponent(target.baris.id)}`,
+        { method: 'DELETE' });
+      const barisTerakhirDiHalaman = state.baris.length === 1;
+      tutupOverlay(el.modalHapus);
+      if (barisTerakhirDiHalaman && state.halaman > 1) state.halaman -= 1;
+      UI.tampilkanAlert(el.alert, 'success', r.pesan || 'Data berhasil dihapus.');
+      await Promise.all([muatRingkasan(), muatData()]);
+    } catch (err) {
+      if (err.status === 401) return;
+      UI.tampilkanAlert(el.hapusError, 'danger', err.message);
+      el.hapusError.querySelector('.alert-close')?.remove();
+      el.hapusYa.disabled = err.status === 409;   // diblokir server: tidak boleh dicoba lagi
+      el.hapusYa.textContent = 'Ya, Hapus Permanen';
+    }
   }
 
   /* ---------- Pemasangan event ---------- */
@@ -311,6 +622,25 @@
     e.preventDefault();
     const file = e.dataTransfer && e.dataTransfer.files[0];
     if (file) terimaBerkas(file);
+  });
+
+  el.tbody.addEventListener('click', (e) => {
+    const edit = e.target.closest('.btn-aksi-edit');
+    const hapus = e.target.closest('.btn-aksi-hapus');
+    if (!edit && !hapus) return;
+    const target = ambilTarget(edit || hapus);
+    if (!target) return;
+    if (edit) bukaEdit(target); else bukaHapus(target);
+  });
+  el.editForm.addEventListener('submit', simpanEdit);
+  el.hapusYa.addEventListener('click', konfirmasiHapus);
+  [['modal-edit-tutup', el.modalEdit], ['edit-batal', el.modalEdit], ['modal-hapus-tutup', el.modalHapus], ['hapus-batal', el.modalHapus]]
+    .forEach(([id, overlay]) => $(id).addEventListener('click', () => tutupOverlay(overlay)));
+  [el.modalEdit, el.modalHapus].forEach((overlay) =>
+    overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) tutupOverlay(overlay); }));
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    [el.modalEdit, el.modalHapus].forEach((o) => { if (o.classList.contains('active')) tutupOverlay(o); });
   });
 
   el.cari.addEventListener('input', UI.debounce(() => { state.halaman = 1; muatData(); }));

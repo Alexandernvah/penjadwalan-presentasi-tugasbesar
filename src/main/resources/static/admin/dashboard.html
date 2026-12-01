@@ -78,22 +78,54 @@
       <div class="card-header">
         <div>
           <h2 class="card-title">Jenis Data</h2>
-          <p class="card-subtitle">Satu berkas Excel untuk satu jenis data. Ikuti urutan dari kiri ke kanan bila basis data masih kosong.</p>
+          <p class="card-subtitle">Pilih jenis data untuk dilihat, diubah, atau diimpor. Bila basis data masih kosong, impor berurutan dari kiri ke kanan.</p>
         </div>
       </div>
       <div id="jenis-tabs" class="tabs-nav import-tabs" role="tablist" aria-label="Jenis data import"></div>
-      <div id="jenis-info" class="jenis-info"></div>
     </section>
 
+    <!-- Data tersimpan -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 id="data-title" class="card-title">Data Tersimpan</h2>
+          <p class="card-subtitle">Daftar data master yang sudah tersimpan. Gunakan kolom <strong>Aksi</strong> untuk mengubah atau menghapus data.</p>
+        </div>
+      </div>
+
+      <div class="table-toolbar">
+        <div class="search-input-group">
+          <span class="search-icon-placeholder" aria-hidden="true">🔍</span>
+          <input type="text" id="data-search-input" class="form-control" placeholder="Cari data..." aria-label="Cari data">
+        </div>
+        <div id="data-filter-semester" class="d-flex align-center gap-2 hidden">
+          <label for="data-semester-select" class="form-label mb-2">Semester:</label>
+          <select id="data-semester-select" class="form-control"></select>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table">
+          <thead><tr id="data-thead-row"></tr></thead>
+          <tbody id="data-tbody">
+            <tr><td class="text-center text-muted">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="data-pagination" class="pagination-bar"></div>
+    </section>
     <!-- Import -->
     <section id="section-upload" class="card">
       <div class="card-header">
         <div>
           <h2 id="upload-title" class="card-title">Unggah Berkas Excel (.xlsx)</h2>
-          <p class="card-subtitle">Format kolom harus sama persis dengan template. Maksimal 25 MB.</p>
+          <p class="card-subtitle">Format kolom harus sama persis dengan template. Maksimal 25 MB. Import hanya <strong>menambah</strong> data baru: ID pada berkas harus belum terdaftar. Untuk mengubah data yang sudah ada, gunakan tombol Edit pada tabel Data Tersimpan.</p>
         </div>
         <button type="button" id="btn-download-template" class="btn btn-secondary btn-sm">Unduh Template Excel</button>
       </div>
+
+      <!-- Format kolom & prasyarat jenis data terpilih -->
+      <div id="jenis-info" class="jenis-info"></div>
 
       <form id="excel-upload-form" novalidate>
         <div class="dropzone-container" id="excel-dropzone">
@@ -130,37 +162,53 @@
       <div id="import-result" class="import-result hidden" role="status" aria-live="polite"></div>
     </section>
 
-    <!-- Data tersimpan -->
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2 id="data-title" class="card-title">Data Tersimpan</h2>
-          <p class="card-subtitle">Daftar data master yang sudah tersimpan di basis data.</p>
-        </div>
-      </div>
-
-      <div class="table-toolbar">
-        <div class="search-input-group">
-          <span class="search-icon-placeholder" aria-hidden="true">🔍</span>
-          <input type="text" id="data-search-input" class="form-control" placeholder="Cari data..." aria-label="Cari data">
-        </div>
-        <div id="data-filter-semester" class="d-flex align-center gap-2 hidden">
-          <label for="data-semester-select" class="form-label mb-2">Semester:</label>
-          <select id="data-semester-select" class="form-control"></select>
-        </div>
-      </div>
-
-      <div class="table-responsive">
-        <table class="table">
-          <thead><tr id="data-thead-row"></tr></thead>
-          <tbody id="data-tbody">
-            <tr><td class="text-center text-muted">Memuat data...</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div id="data-pagination" class="pagination-bar"></div>
-    </section>
   </main>
+
+  <!-- Modal Edit -->
+  <div id="modal-edit" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-edit-title">
+    <div class="modal-dialog modal-dialog-lg">
+      <form id="edit-form" novalidate>
+        <div class="modal-header">
+          <h2 id="modal-edit-title" class="modal-title">Edit Data</h2>
+          <button type="button" class="modal-close-btn" id="modal-edit-tutup" aria-label="Tutup">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="alert alert-warning caution-box" role="note">
+            <div class="flex-1">
+              <strong>⚠️ Hati-hati, proses ini mengubah data yang sudah tersimpan.</strong>
+              <ul id="edit-peringatan" class="caution-list"></ul>
+            </div>
+          </div>
+          <dl id="edit-konteks" class="edit-konteks"></dl>
+          <div id="edit-fields"></div>
+          <div id="edit-error" class="alert alert-danger hidden" role="alert"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="edit-batal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="edit-simpan">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Hapus -->
+  <div id="modal-hapus" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-hapus-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-hapus-title" class="modal-title">Hapus Data</h2>
+        <button type="button" class="modal-close-btn" id="modal-hapus-tutup" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="hapus-ringkasan"></p>
+        <div id="hapus-dampak"></div>
+        <div id="hapus-error" class="alert alert-danger hidden" role="alert"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="hapus-batal">Batal</button>
+        <button type="button" class="btn btn-danger" id="hapus-ya" disabled>Ya, Hapus Permanen</button>
+      </div>
+    </div>
+  </div>
 
   <script src="../js/api.js"></script>
   <script src="../js/auth-guard.js"></script>

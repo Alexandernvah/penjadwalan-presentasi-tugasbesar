@@ -16,14 +16,14 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Import Mata Kuliah: tabel {@code mata_kuliah}, kunci alami = idMatkul.
+ * Import Mata Kuliah: tabel {@code mata_kuliah}, kunci alami = idMatkul (harus baru; yang sudah ada dan identik dilewati).
  */
 @Component
 public class MataKuliahImportHandler implements ImportHandler {
 
     private static final int SKS_MAKS = 24;
 
-    private record Isian(String idMatkul, String nama, short sks) {
+    private record Isian(int baris, String idMatkul, String nama, short sks) {
     }
 
     private final MataKuliahRepository mataKuliahRepository;
@@ -59,28 +59,31 @@ public class MataKuliahImportHandler implements ImportHandler {
                 }
             }
             if (id != null && nama != null && sks != null) {
-                sah.add(new Isian(id, nama, sks.shortValue()));
+                sah.add(new Isian(r.nomorBaris(), id, nama, sks.shortValue()));
             }
         }
-        errors.throwIfAny();
 
-        Map<String, MataKuliah> ada = mataKuliahRepository
+        Map<String, MataKuliah> ada = sah.isEmpty() ? Map.of() : mataKuliahRepository
             .findAllById(sah.stream().map(Isian::idMatkul).collect(Collectors.toSet()))
             .stream()
             .collect(Collectors.toMap(m -> m.getIdMatkul().trim(), m -> m));
 
-        ImportCounter hitung = new ImportCounter();
         for (Isian i : sah) {
             MataKuliah lama = ada.get(i.idMatkul());
-            if (lama == null) {
+            if (lama != null && (!lama.getNama().equals(i.nama()) || lama.getSks() != i.sks())) {
+                errors.add(i.baris(), "idMatkul", "Kode mata kuliah '" + i.idMatkul() + "' sudah terdaftar sebagai '"
+                    + lama.getNama() + "' (" + lama.getSks() + " SKS) dengan data berbeda. " + SARAN_ID_BARU);
+            }
+        }
+        errors.throwIfAny();
+
+        ImportCounter hitung = new ImportCounter();
+        for (Isian i : sah) {
+            if (ada.containsKey(i.idMatkul())) {
+                hitung.tidakBerubah();
+            } else {
                 em.persist(new MataKuliah(i.idMatkul(), i.nama(), i.sks()));
                 hitung.dibuat();
-            } else if (!lama.getNama().equals(i.nama()) || lama.getSks() != i.sks()) {
-                lama.setNama(i.nama());
-                lama.setSks(i.sks());
-                hitung.diperbarui();
-            } else {
-                hitung.tidakBerubah();
             }
         }
         em.flush();

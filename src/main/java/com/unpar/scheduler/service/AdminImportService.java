@@ -4,6 +4,7 @@ import com.unpar.scheduler.dto.admin.ImportJenisDTO;
 import com.unpar.scheduler.dto.admin.ImportResultDTO;
 import com.unpar.scheduler.exception.AdminException;
 import com.unpar.scheduler.exception.ImportException;
+import com.unpar.scheduler.exception.PenerjemahKonflikData;
 import com.unpar.scheduler.service.excel.ExcelFileValidator;
 import com.unpar.scheduler.service.excel.ExcelSheetReader;
 import com.unpar.scheduler.service.excel.ExcelTemplateGenerator;
@@ -83,8 +84,7 @@ public class AdminImportService {
             return hasil;
         } catch (PersistenceException | DataAccessException e) {
             log.warn("Import {} gagal pada penyimpanan: {}", jenis.getKode(), e.getMessage());
-            throw AdminException.conflict("Penyimpanan gagal karena konflik data (mis. import bersamaan atau "
-                + "data melanggar aturan basis data). Tidak ada data yang tersimpan; silakan ulangi.");
+            throw PenerjemahKonflikData.terjemahkan(e);
         }
     }
 }

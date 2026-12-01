@@ -57,11 +57,6 @@ public class DosenImportHandler extends AbstractAccountImportHandler {
                 }
 
                 @Override
-                public void ubahNama(String nama) {
-                    d.setNama(nama);
-                }
-
-                @Override
                 public Akun akun() {
                     return d.getAkun();
                 }
