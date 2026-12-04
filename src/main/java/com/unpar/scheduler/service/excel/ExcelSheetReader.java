@@ -58,12 +58,35 @@ public class ExcelSheetReader {
             ditemukan.remove(ditemukan.size() - 1);
         }
 
-        if (!ditemukan.equals(diharapkan)) {
+        if (!ditemukan.equals(diharapkan) && !cocokTanpaKolomOpsionalAkhir(ditemukan, jenis)) {
             throw ImportException.formatFile(
                 "Format kolom tidak sesuai template (nama atau urutan kolom berubah). "
                     + "Kolom yang diharapkan: " + String.join(", ", diharapkan)
                     + ". Kolom yang ditemukan: " + (ditemukan.isEmpty() ? "(kosong)" : String.join(", ", ditemukan)) + ".");
         }
+    }
+
+    /**
+     * Berkas dari template lama tetap diterima bila hanya kehilangan kolom opsional di bagian paling akhir
+     * (mis. berkas Mata Kuliah &amp; Kelas lama tanpa kolom nomorIndukPemegangKelas). Nama dan urutan kolom
+     * yang ada harus tetap persis sama dengan template.
+     */
+    private static boolean cocokTanpaKolomOpsionalAkhir(List<String> ditemukan, ImportJenis jenis) {
+        List<ImportJenis.Kolom> kolom = jenis.getKolom();
+        if (ditemukan.isEmpty() || ditemukan.size() >= kolom.size()) {
+            return false;
+        }
+        for (int i = 0; i < ditemukan.size(); i++) {
+            if (!kolom.get(i).nama().equals(ditemukan.get(i))) {
+                return false;
+            }
+        }
+        for (int i = ditemukan.size(); i < kolom.size(); i++) {
+            if (kolom.get(i).wajib()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private List<ImportRow> bacaBaris(Sheet sheet, ImportJenis jenis) {

@@ -302,6 +302,22 @@ class AdminCrudAndJadwalServiceTest {
     }
 
     @Test
+    void hapusMataKuliahBukaDeletesOpenedCourseAndRejectsMissingId() {
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma", (short) 4);
+        Dosen dosenBudi = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        MataKuliahBuka mkb = new MataKuliahBuka(1, mk, "26271", dosenBudi);
+        when(mataKuliahBukaRepository.findByIdWithDetails(1)).thenReturn(Optional.of(mkb));
+        when(mataKuliahBukaRepository.findByIdWithDetails(99)).thenReturn(Optional.empty());
+
+        assertThrows(AdminException.class, () -> jadwalService.hapusMataKuliahBuka(null));
+        assertThrows(AdminException.class, () -> jadwalService.hapusMataKuliahBuka(99));
+        verify(mataKuliahBukaRepository, never()).delete(any(MataKuliahBuka.class));
+
+        jadwalService.hapusMataKuliahBuka(1);
+        verify(mataKuliahBukaRepository).delete(mkb);
+    }
+
+    @Test
     void jadwalKuliahAndUjianDetectOverlapsAndAllowSelfUpdateAndAdjacentSlots() {
         MataKuliah mk1 = new MataKuliah("IF2110", "Algoritma", (short) 4);
         MataKuliah mk2 = new MataKuliah("IF3130", "Jaringan Komputer", (short) 3);

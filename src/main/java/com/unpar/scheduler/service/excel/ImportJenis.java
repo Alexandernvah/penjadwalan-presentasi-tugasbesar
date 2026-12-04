@@ -57,6 +57,7 @@ public enum ImportJenis {
         "mata-kuliah-buka",
         "Mata Kuliah & Kelas",
         "Mata kuliah yang dibuka pada suatu semester beserta kelasnya (satu baris per kelas). "
+            + "Satu berkas mengisi mata kuliah buka (dengan koordinator) sekaligus kelas (dengan pemegang kelas). "
             + "Semester baru disimpan terpisah; data semester sebelumnya tidak tertimpa.",
         "Data Dosen harus sudah diimport.",
         true,
@@ -66,8 +67,11 @@ public enum ImportJenis {
             Kolom.teks("idMatkul", "Kode mata kuliah (maks. 10 karakter). Didaftarkan otomatis jika belum ada.", "IF2110"),
             Kolom.teksOpsional("namaMatkul", "Nama mata kuliah (wajib jika kode belum terdaftar, maks. 100 karakter).", "Algoritma dan Struktur Data"),
             Kolom.angkaOpsional("sks", "Jumlah SKS 1 sampai 24 (wajib jika kode belum terdaftar).", "4"),
-            Kolom.teks("nomorIndukDosen", "Nomor induk dosen yang sudah terdaftar.", "1975031501"),
-            Kolom.teks("kodeKelas", "Kode kelas, maks. 5 karakter huruf/angka.", "A")
+            Kolom.teks("nomorIndukKoordinator", "Nomor induk dosen KOORDINATOR mata kuliah (harus sudah terdaftar). "
+                + "Semua baris dengan mata kuliah dan semester yang sama harus berisi koordinator yang sama.", "1975031501"),
+            Kolom.teks("kodeKelas", "Kode kelas, maks. 5 karakter huruf/angka.", "A"),
+            Kolom.teksOpsional("nomorIndukPemegangKelas", "Nomor induk dosen pemegang kelas (opsional, harus sudah terdaftar). "
+                + "Jika dikosongkan, pemegang kelas yang sudah tersimpan tidak diubah.", "1978042002")
         )
     ),
 

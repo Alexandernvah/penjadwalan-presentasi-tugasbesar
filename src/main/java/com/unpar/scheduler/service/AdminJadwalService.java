@@ -213,6 +213,22 @@ public class AdminJadwalService {
         }
     }
 
+    /**
+     * Menghapus satu mata kuliah buka beserta seluruh isinya pada semester tersebut: kelas, jadwal kuliah,
+     * jadwal ujian (dan pengawasnya), peserta kelas, kelompok tugas besar, dan presentasi. Data anak dihapus
+     * oleh basis data lewat ON DELETE CASCADE yang didefinisikan di master.sql. Mata kuliah (master) tidak ikut terhapus.
+     */
+    @Transactional
+    public void hapusMataKuliahBuka(Integer idMatkulBuka) {
+        if (idMatkulBuka == null) {
+            throw AdminException.badRequest("ID mata kuliah buka wajib diisi.");
+        }
+        MataKuliahBuka mkb = mataKuliahBukaRepository.findByIdWithDetails(idMatkulBuka)
+            .orElseThrow(() -> AdminException.notFound(
+                "Mata kuliah buka dengan ID " + idMatkulBuka + " tidak ditemukan."));
+        mataKuliahBukaRepository.delete(mkb);
+    }
+
     @Transactional
     public JadwalKuliahAdminDTO tambahJadwalKuliah(JadwalKuliahRequestDTO request) {
         IsianKuliah isian = validasiDanCekKonflikKuliah(request, null);

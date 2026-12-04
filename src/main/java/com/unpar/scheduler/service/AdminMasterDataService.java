@@ -129,7 +129,8 @@ public class AdminMasterDataService {
         boolean aliasKelas = kodeJenis != null && kodeJenis.trim().equalsIgnoreCase("kelas");
         ImportJenis jenis = aliasKelas ? ImportJenis.MATA_KULIAH_BUKA : ImportJenis.fromKode(kodeJenis);
         String kodeHasil = aliasKelas ? "kelas" : jenis.getKode();
-        Spesifikasi spek = spesifikasi(jenis);
+        // "kelas" = daftar kelas (dengan pemegang kelas); "mata-kuliah-buka" = daftar mata kuliah buka (dengan koordinator).
+        Spesifikasi spek = aliasKelas ? spesifikasiKelas() : spesifikasi(jenis);
 
         String filterSemester = semester == null ? "" : semester.trim();
         if (!filterSemester.isEmpty() && spek.kolomSemester() == null) {
@@ -240,6 +241,26 @@ public class AdminMasterDataService {
         return nilai;
     }
 
+    /** Satu baris per kelas: mata kuliah buka, koordinator, dan pemegang kelas (penanggung jawab, boleh kosong). */
+    private Spesifikasi spesifikasiKelas() {
+        return new Spesifikasi(
+            List.of("semesterAkademik", "idMatkul", "namaMatkul", "sks", "nomorIndukKoordinator",
+                "kodeKelas", "nomorIndukPenanggungJawab"),
+            List.of("idKelas", "idMatkulBuka", "semesterAkademik", "idMatkul", "namaMatkul",
+                "nomorIndukKoordinator", "namaKoordinator", "kodeKelas",
+                "nomorIndukPenanggungJawab", "namaPenanggungJawab", "sks"),
+            "k.idKelas, mkb.idMatkulBuka, mkb.semesterAkademik, mk.idMatkul, mk.nama, "
+                + "kor.nomorIndukDosen, kor.nama, k.kodeKelas, pj.nomorIndukDosen, pj.nama, mk.sks",
+            "Kelas k JOIN k.mataKuliahBuka mkb JOIN mkb.matakuliah mk JOIN mkb.koordinator kor "
+                + "LEFT JOIN k.penanggungJawab pj",
+            "LOWER(mk.idMatkul) LIKE :q OR LOWER(mk.nama) LIKE :q OR LOWER(kor.nomorIndukDosen) LIKE :q "
+                + "OR LOWER(kor.nama) LIKE :q OR LOWER(k.kodeKelas) LIKE :q "
+                + "OR LOWER(COALESCE(pj.nomorIndukDosen, '')) LIKE :q OR LOWER(COALESCE(pj.nama, '')) LIKE :q",
+            "mkb.semesterAkademik",
+            "mkb.semesterAkademik DESC, mk.idMatkul, k.kodeKelas"
+        );
+    }
+
     private Spesifikasi spesifikasi(ImportJenis jenis) {
         return switch (jenis) {
             case DOSEN -> new Spesifikasi(
@@ -270,20 +291,16 @@ public class AdminMasterDataService {
                 "mk.idMatkul"
             );
             case MATA_KULIAH_BUKA -> new Spesifikasi(
-                List.of("semesterAkademik", "idMatkul", "namaMatkul", "sks", "nomorIndukKoordinator",
-                    "kodeKelas", "nomorIndukPenanggungJawab"),
-                List.of("idKelas", "idMatkulBuka", "semesterAkademik", "idMatkul", "namaMatkul",
-                    "nomorIndukKoordinator", "namaKoordinator", "kodeKelas",
-                    "nomorIndukPenanggungJawab", "namaPenanggungJawab", "sks"),
-                "k.idKelas, mkb.idMatkulBuka, mkb.semesterAkademik, mk.idMatkul, mk.nama, "
-                    + "kor.nomorIndukDosen, kor.nama, k.kodeKelas, pj.nomorIndukDosen, pj.nama, mk.sks",
-                "Kelas k JOIN k.mataKuliahBuka mkb JOIN mkb.matakuliah mk JOIN mkb.koordinator kor "
-                    + "LEFT JOIN k.penanggungJawab pj",
+                List.of("semesterAkademik", "idMatkul", "namaMatkul", "sks", "nomorIndukKoordinator", "namaKoordinator"),
+                List.of("idMatkulBuka", "semesterAkademik", "idMatkul", "namaMatkul", "sks",
+                    "nomorIndukKoordinator", "namaKoordinator"),
+                "mkb.idMatkulBuka, mkb.semesterAkademik, mk.idMatkul, mk.nama, mk.sks, "
+                    + "kor.nomorIndukDosen, kor.nama",
+                "MataKuliahBuka mkb JOIN mkb.matakuliah mk JOIN mkb.koordinator kor",
                 "LOWER(mk.idMatkul) LIKE :q OR LOWER(mk.nama) LIKE :q OR LOWER(kor.nomorIndukDosen) LIKE :q "
-                    + "OR LOWER(kor.nama) LIKE :q OR LOWER(k.kodeKelas) LIKE :q "
-                    + "OR LOWER(COALESCE(pj.nomorIndukDosen, '')) LIKE :q OR LOWER(COALESCE(pj.nama, '')) LIKE :q",
+                    + "OR LOWER(kor.nama) LIKE :q",
                 "mkb.semesterAkademik",
-                "mkb.semesterAkademik DESC, mk.idMatkul, k.kodeKelas"
+                "mkb.semesterAkademik DESC, mk.idMatkul"
             );
             case JADWAL_KULIAH -> new Spesifikasi(
                 List.of("semesterAkademik", "idMatkul", "kodeKelas", "nomorIndukPengajar", "hari",

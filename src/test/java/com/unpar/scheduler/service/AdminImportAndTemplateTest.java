@@ -83,15 +83,19 @@ class AdminImportAndTemplateTest {
         assertEquals("Data Dosen harus sudah diimport.", ImportJenis.MATA_KULIAH_BUKA.getPrasyarat());
         assertTemplateHeadersAndRoundTrip(
             ImportJenis.MATA_KULIAH_BUKA,
-            List.of("semesterAkademik", "semesterSaatIni", "idMatkul", "namaMatkul", "sks", "nomorIndukDosen", "kodeKelas"),
+            List.of(
+                "semesterAkademik", "semesterSaatIni", "idMatkul", "namaMatkul", "sks",
+                "nomorIndukKoordinator", "kodeKelas", "nomorIndukPemegangKelas"
+            ),
             Map.of(
                 "semesterAkademik", "2627",
                 "semesterSaatIni", "1",
                 "idMatkul", "IF2110",
                 "namaMatkul", "Algoritma dan Struktur Data",
                 "sks", "4",
-                "nomorIndukDosen", "1975031501",
-                "kodeKelas", "A"
+                "nomorIndukKoordinator", "1975031501",
+                "kodeKelas", "A",
+                "nomorIndukPemegangKelas", "1978042002"
             )
         );
 
@@ -139,7 +143,7 @@ class AdminImportAndTemplateTest {
     }
 
     @Test
-    void mataKuliahBukaImportCombinesSplitSemesterSetsKoordinatorAndClearsPenanggungJawab() {
+    void mataKuliahBukaImportSetsKoordinatorAndPemegangKelasAndKeepsPemegangKelasWhenBlank() {
         MataKuliahBukaImportHandler handler = new MataKuliahBukaImportHandler(
             mataKuliahRepository, dosenRepository, mataKuliahBukaRepository, kelasRepository, entityManager
         );
@@ -149,12 +153,13 @@ class AdminImportAndTemplateTest {
         Dosen dosenWidodo = new Dosen("1978042002", "Ir. Widodo", null);
 
         MataKuliahBuka existingMkb = new MataKuliahBuka(11, mk, "26272", dosenBudi);
-        Kelas existingKelas = new Kelas(21, existingMkb, "B", dosenWidodo);
+        Kelas kelasDipertahankan = new Kelas(21, existingMkb, "B", dosenWidodo);
+        Kelas kelasDiganti = new Kelas(22, existingMkb, "C", dosenBudi);
 
         when(mataKuliahRepository.findAllById(any())).thenReturn(List.of(mk));
-        when(dosenRepository.findAllById(any())).thenReturn(List.of(dosenBudi));
+        when(dosenRepository.findAllById(any())).thenReturn(List.of(dosenBudi, dosenWidodo));
         when(mataKuliahBukaRepository.findAllBySemesterIn(any())).thenReturn(List.of(existingMkb));
-        when(kelasRepository.findAllWithMatkulBySemesterIn(any())).thenReturn(List.of(existingKelas));
+        when(kelasRepository.findAllWithMatkulBySemesterIn(any())).thenReturn(List.of(kelasDipertahankan, kelasDiganti));
 
         List<Object> persisted = new ArrayList<>();
         doAnswer(inv -> {
@@ -163,27 +168,41 @@ class AdminImportAndTemplateTest {
             return null;
         }).when(entityManager).persist(any());
 
+        // Kelas baru di semester baru (Ganjil 2026/2027), lengkap dengan pemegang kelas.
         ImportRow rowCreate = new ImportRow(2, Map.of(
             "semesterAkademik", "2627",
             "semesterSaatIni", "1",
             "idMatkul", "IF2110",
-            "nomorIndukDosen", "1975031501",
-            "kodeKelas", "A"
+            "nomorIndukKoordinator", "1975031501",
+            "kodeKelas", "A",
+            "nomorIndukPemegangKelas", "1978042002"
         ));
-        ImportRow rowUpdate = new ImportRow(3, Map.of(
+        // Kelas lama, kolom pemegang kelas kosong: pemegang kelas yang sudah ada tidak boleh hilang.
+        ImportRow rowKeep = new ImportRow(3, Map.of(
             "semesterAkademik", "2627",
             "semesterSaatIni", "Genap",
             "idMatkul", "IF2110",
-            "nomorIndukDosen", "1975031501",
+            "nomorIndukKoordinator", "1975031501",
             "kodeKelas", "B"
         ));
+        // Kelas lama, kolom pemegang kelas terisi dosen lain: pemegang kelas diganti.
+        ImportRow rowChange = new ImportRow(4, Map.of(
+            "semesterAkademik", "2627",
+            "semesterSaatIni", "Genap",
+            "idMatkul", "IF2110",
+            "nomorIndukKoordinator", "1975031501",
+            "kodeKelas", "C",
+            "nomorIndukPemegangKelas", "1978042002"
+        ));
 
-        ImportResultDTO result = handler.proses(List.of(rowCreate, rowUpdate));
+        ImportResultDTO result = handler.proses(List.of(rowCreate, rowKeep, rowChange));
 
-        assertEquals(2, result.totalBaris());
+        assertEquals(3, result.totalBaris());
         assertEquals(1, result.dibuat());
         assertEquals(1, result.diperbarui());
-        assertNull(existingKelas.getPenanggungJawab());
+        assertEquals(1, result.tidakBerubah());
+        assertEquals("1978042002", kelasDipertahankan.getPenanggungJawab().getNomorIndukDosen());
+        assertEquals("1978042002", kelasDiganti.getPenanggungJawab().getNomorIndukDosen());
 
         MataKuliahBuka createdMkb = persisted.stream()
             .filter(MataKuliahBuka.class::isInstance)
@@ -199,7 +218,57 @@ class AdminImportAndTemplateTest {
             .findFirst()
             .orElseThrow();
         assertEquals("A", createdKelas.getKodeKelas());
-        assertNull(createdKelas.getPenanggungJawab());
+        assertEquals("1978042002", createdKelas.getPenanggungJawab().getNomorIndukDosen());
+    }
+
+    @Test
+    void mataKuliahBukaImportRejectsUnknownPemegangKelas() {
+        MataKuliahBukaImportHandler handler = new MataKuliahBukaImportHandler(
+            mataKuliahRepository, dosenRepository, mataKuliahBukaRepository, kelasRepository, entityManager
+        );
+
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma dan Pemrograman", (short) 4);
+        Dosen dosenBudi = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        when(mataKuliahRepository.findAllById(any())).thenReturn(List.of(mk));
+        when(dosenRepository.findAllById(any())).thenReturn(List.of(dosenBudi));
+
+        ImportException ex = assertThrows(
+            ImportException.class,
+            () -> handler.proses(List.of(new ImportRow(2, Map.of(
+                "semesterAkademik", "2627",
+                "semesterSaatIni", "1",
+                "idMatkul", "IF2110",
+                "nomorIndukKoordinator", "1975031501",
+                "kodeKelas", "A",
+                "nomorIndukPemegangKelas", "1999999999"
+            ))))
+        );
+        assertEquals(ImportException.Kode.DATA_TIDAK_VALID, ex.getKode());
+        assertEquals(List.of("nomorIndukPemegangKelas"), ex.getErrors().stream().map(ImportErrorDTO::kolom).toList());
+    }
+
+    @Test
+    void mataKuliahBukaReaderAcceptsLegacyHeaderWithoutPemegangKelasButStillRequiresOtherColumns() throws Exception {
+        List<String> legacy = List.of(
+            "semesterAkademik", "semesterSaatIni", "idMatkul", "namaMatkul", "sks", "nomorIndukKoordinator", "kodeKelas"
+        );
+        List<String> legacyValues = List.of("2627", "1", "IF2110", "Algoritma dan Struktur Data", "4", "1975031501", "A");
+
+        List<ImportRow> parsed = sheetReader.baca(buatWorkbook(legacy, legacyValues), ImportJenis.MATA_KULIAH_BUKA);
+        assertEquals(1, parsed.size());
+        ImportErrors errors = new ImportErrors();
+        assertNull(parsed.get(0).identitasOpsional("nomorIndukPemegangKelas", errors));
+        errors.throwIfAny();
+
+        // Kolom wajib (kodeKelas) hilang: tetap ditolak walaupun kolom yang tersisa berurutan benar.
+        ImportException ex = assertThrows(
+            ImportException.class,
+            () -> sheetReader.baca(
+                buatWorkbook(legacy.subList(0, 6), legacyValues.subList(0, 6)),
+                ImportJenis.MATA_KULIAH_BUKA
+            )
+        );
+        assertEquals(ImportException.Kode.FORMAT_FILE, ex.getKode());
     }
 
     @Test
@@ -218,7 +287,7 @@ class AdminImportAndTemplateTest {
                 "semesterAkademik", "2627",
                 "semesterSaatIni", "1",
                 "idMatkul", "IF9901",
-                "nomorIndukDosen", "1975031501",
+                "nomorIndukKoordinator", "1975031501",
                 "kodeKelas", "A"
             ))))
         );
@@ -240,7 +309,7 @@ class AdminImportAndTemplateTest {
             "idMatkul", "IF9901",
             "namaMatkul", "Kecerdasan Buatan",
             "sks", "3",
-            "nomorIndukDosen", "1975031501",
+            "nomorIndukKoordinator", "1975031501",
             "kodeKelas", "A"
         ))));
         assertEquals(1, imported.dibuat());
@@ -335,7 +404,7 @@ class AdminImportAndTemplateTest {
                 "semesterAkademik", "2627",
                 "semesterSaatIni", "4",
                 "idMatkul", "IF2110",
-                "nomorIndukDosen", "1975031501",
+                "nomorIndukKoordinator", "1975031501",
                 "kodeKelas", "A"
             ))))
         );
@@ -470,6 +539,20 @@ class AdminImportAndTemplateTest {
         assertEquals(1, updated.diperbarui());
         verify(entityManager).remove(oldPu);
         assertEquals(1, persisted.stream().filter(PengawasUjian.class::isInstance).count());
+    }
+
+    private static byte[] buatWorkbook(List<String> header, List<String> nilai) throws Exception {
+        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet("Data");
+            Row headerRow = sheet.createRow(0);
+            Row dataRow = sheet.createRow(1);
+            for (int c = 0; c < header.size(); c++) {
+                headerRow.createCell(c).setCellValue(header.get(c));
+                dataRow.createCell(c).setCellValue(nilai.get(c));
+            }
+            wb.write(out);
+            return out.toByteArray();
+        }
     }
 
     private void assertTemplateHeadersAndRoundTrip(

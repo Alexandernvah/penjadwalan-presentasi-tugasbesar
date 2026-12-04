@@ -52,6 +52,12 @@ public class AdminJadwalController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/mata-kuliah-buka/{idMatkulBuka}")
+    public ResponseEntity<Void> hapusMataKuliahBuka(@PathVariable Integer idMatkulBuka) {
+        jadwalService.hapusMataKuliahBuka(idMatkulBuka);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/jadwal-kuliah")
     public ResponseEntity<JadwalKuliahAdminDTO> tambahJadwalKuliah(@RequestBody JadwalKuliahRequestDTO request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(jadwalService.tambahJadwalKuliah(request));

@@ -244,4 +244,32 @@ class AdminMasterDataServiceTest {
         org.mockito.Mockito.verify(kelasQuery, org.mockito.Mockito.times(2)).setParameter("semester", "26271");
         org.mockito.Mockito.verify(kelasQuery).setParameter("q", "%widodo%");
     }
+
+    @Test
+    void daftarMataKuliahBukaListsKoordinatorPerMataKuliahBukaWithoutKelas() {
+        Query countQuery = mock(Query.class);
+        Query mkbQuery = mock(Query.class);
+        when(em.createQuery(startsWith("SELECT COUNT(*)"))).thenReturn(countQuery);
+        when(em.createQuery(startsWith("SELECT mkb.idMatkulBuka"))).thenReturn(mkbQuery);
+        when(countQuery.getSingleResult()).thenReturn(1L);
+
+        Object[] row = new Object[]{
+            11, "26271", "IF2110 ", "Algoritma dan Struktur Data", (short) 4, "1975031501", "Dr. Budi Santoso"
+        };
+        when(mkbQuery.getResultList()).thenReturn(Collections.singletonList(row));
+
+        MasterDataPageDTO page = masterDataService.daftar("mata-kuliah-buka", " 26271 ", null, 1, 10);
+
+        assertEquals("mata-kuliah-buka", page.jenis());
+        Map<String, Object> item = page.baris().get(0);
+        assertEquals(11, item.get("idMatkulBuka"));
+        assertEquals("26271", item.get("semesterAkademik"));
+        assertEquals("IF2110", item.get("idMatkul"));
+        assertEquals("Algoritma dan Struktur Data", item.get("namaMatkul"));
+        assertEquals("1975031501", item.get("nomorIndukKoordinator"));
+        assertEquals("Dr. Budi Santoso", item.get("namaKoordinator"));
+        assertNull(item.get("kodeKelas"));
+        assertNull(item.get("nomorIndukPenanggungJawab"));
+        org.mockito.Mockito.verify(mkbQuery).setParameter("semester", "26271");
+    }
 }

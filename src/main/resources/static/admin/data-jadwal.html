@@ -14,7 +14,7 @@
     <div class="adm-page-header">
       <h1 class="adm-page-title">Data Mata Kuliah &amp; Jadwal</h1>
 
-      <div class="adm-header-controls">
+      <div class="adm-header-controls" id="semester-control">
         <label for="filter-semester" class="adm-header-control-label">Semester</label>
         <select id="filter-semester" class="adm-select adm-semester-select"></select>
       </div>
@@ -23,8 +23,11 @@
     <div id="page-banner" class="adm-banner"></div>
 
     <div class="adm-tabs" role="tablist" aria-label="Tahapan Input Data Mata Kuliah dan Jadwal">
+      <button type="button" class="adm-tab-btn" role="tab" id="tab-btn-mata-kuliah" data-tab="mata-kuliah" aria-selected="false">
+        Mata Kuliah
+      </button>
       <button type="button" class="adm-tab-btn active" role="tab" id="tab-btn-kelas" data-tab="kelas" aria-selected="true">
-        Mata Kuliah &amp; Kelas
+        Mata Kuliah Buka &amp; Kelas
       </button>
       <button type="button" class="adm-tab-btn" role="tab" id="tab-btn-jadwal-kuliah" data-tab="jadwal-kuliah" aria-selected="false">
         Jadwal Kuliah Reguler
@@ -34,7 +37,7 @@
       </button>
     </div>
 
-    <section class="adm-card" aria-labelledby="import-tab-title">
+    <section class="adm-card" id="import-card" aria-labelledby="import-tab-title">
       <div class="adm-card-header">
         <div class="adm-card-heading">
           <h2 class="adm-card-title" id="import-tab-title">Import Data Excel (.xlsx)</h2>
@@ -130,9 +133,9 @@
       <div id="import-feedback" class="adm-import-feedback" role="status" aria-live="polite"></div>
     </section>
 
-    <section class="adm-card" aria-labelledby="table-title">
+    <section class="adm-card" id="table-card" aria-labelledby="table-title">
       <div class="adm-card-header">
-        <h2 class="adm-card-title" id="table-title">Daftar Mata Kuliah &amp; Kelas</h2>
+        <h2 class="adm-card-title" id="table-title">Daftar Mata Kuliah Buka</h2>
       </div>
 
       <div class="adm-toolbar">
@@ -144,7 +147,7 @@
             </svg>
           </span>
           <label for="table-search-input" class="adm-sr-only">Cari data</label>
-          <input type="text" id="table-search-input" class="adm-input adm-search-input" placeholder="Cari kode, mata kuliah, kelas, atau dosen...">
+          <input type="text" id="table-search-input" class="adm-input adm-search-input" placeholder="Cari kode, mata kuliah, atau koordinator...">
           <button type="button" id="btn-clear-search" class="adm-search-clear hidden" aria-label="Hapus pencarian">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -172,6 +175,50 @@
       </div>
 
       <div id="table-pagination" class="adm-pagination"></div>
+    </section>
+
+    <section class="adm-card hidden" id="table-card-2" aria-labelledby="table-title-2">
+      <div class="adm-card-header">
+        <h2 class="adm-card-title" id="table-title-2">Kelas</h2>
+      </div>
+
+      <div class="adm-toolbar">
+        <div class="adm-search-box">
+          <span class="adm-search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </span>
+          <label for="table-search-input-2" class="adm-sr-only">Cari data</label>
+          <input type="text" id="table-search-input-2" class="adm-input adm-search-input" placeholder="Cari kode, mata kuliah, atau koordinator...">
+          <button type="button" id="btn-clear-search-2" class="adm-search-clear hidden" aria-label="Hapus pencarian">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <button type="button" id="btn-add-manual-2" class="adm-btn adm-btn-primary adm-btn-sm">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>Tambah Manual</span>
+        </button>
+      </div>
+
+      <div class="adm-table-wrap">
+        <table class="adm-table">
+          <thead id="data-table-head-2"></thead>
+          <tbody id="data-table-body-2">
+            <tr><td class="adm-table-empty">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="table-pagination-2" class="adm-pagination"></div>
     </section>
   </main>
 
