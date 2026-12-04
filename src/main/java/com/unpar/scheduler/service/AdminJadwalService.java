@@ -5,8 +5,13 @@ import com.unpar.scheduler.dto.admin.JadwalKuliahRequestDTO;
 import com.unpar.scheduler.dto.admin.JadwalMatriksAdminDTO;
 import com.unpar.scheduler.dto.admin.JadwalUjianAdminDTO;
 import com.unpar.scheduler.dto.admin.JadwalUjianRequestDTO;
+import com.unpar.scheduler.dto.admin.BukaMataKuliahAdminDTO;
+import com.unpar.scheduler.dto.admin.BukaMataKuliahRequestDTO;
 import com.unpar.scheduler.dto.admin.KelasAdminDTO;
 import com.unpar.scheduler.dto.admin.KelasRequestDTO;
+import com.unpar.scheduler.dto.admin.KelasUbahRequestDTO;
+import com.unpar.scheduler.dto.admin.MataKuliahBukaAdminDTO;
+import com.unpar.scheduler.dto.admin.UbahMataKuliahBukaRequestDTO;
 import com.unpar.scheduler.dto.admin.SlotMatriksAdminDTO;
 import com.unpar.scheduler.dto.jadwalmengawas.DosenRingkasDTO;
 import com.unpar.scheduler.exception.AdminException;
@@ -33,6 +38,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +51,9 @@ import java.util.TreeMap;
 @Service
 @Transactional(readOnly = true)
 public class AdminJadwalService {
+
+    private static final int MAKS_KELAS_PER_MATKUL_BUKA = 26;
+
 
     private final MataKuliahRepository mataKuliahRepository;
     private final MataKuliahBukaRepository mataKuliahBukaRepository;
@@ -114,8 +124,135 @@ public class AdminJadwalService {
         return toKelasDto(tersimpan);
     }
 
+    /**
+     * Membuka mata kuliah master pada satu semester sekaligus dengan sejumlah kelas.
+     *
+     * <p>Kode kelas dibuat otomatis (A, B, C, ...) dan melewati kode yang sudah dipakai bila mata kuliah ini
+     * sudah dibuka pada semester tersebut. Pemegang kelas yang kosong diisi dosen koordinator. Semua kelas
+     * disimpan dalam satu transaksi: bila salah satu dosen tidak ditemukan, tidak ada yang tersimpan.
+     */
     @Transactional
-    public KelasAdminDTO ubahKelas(Integer idKelas, KelasRequestDTO request) {
+    public BukaMataKuliahAdminDTO bukaMataKuliah(BukaMataKuliahRequestDTO request) {
+        AdminInputValidator.wajibBody(request);
+        String semester = AdminInputValidator.semesterWajib(request.semesterAkademik());
+        String idMatkul = AdminInputValidator.kodeMatkulWajib(request.idMatkul());
+        String nidKoordinator = AdminInputValidator.identitasWajib(request.nomorIndukKoordinator(), "Nomor induk koordinator");
+
+        List<String> daftarPemegang = request.pemegangKelas();
+        if (daftarPemegang == null || daftarPemegang.isEmpty()) {
+            throw AdminException.badRequest("Jumlah kelas yang dibuka minimal 1.");
+        }
+        if (daftarPemegang.size() > MAKS_KELAS_PER_MATKUL_BUKA) {
+            throw AdminException.badRequest("Jumlah kelas yang dibuka maksimal " + MAKS_KELAS_PER_MATKUL_BUKA + ".");
+        }
+        List<String> nidPemegang = new ArrayList<>();
+        for (int i = 0; i < daftarPemegang.size(); i++) {
+            nidPemegang.add(AdminInputValidator.identitasOpsional(
+                daftarPemegang.get(i), "Nomor induk pemegang kelas ke-" + (i + 1)
+            ));
+        }
+
+        MataKuliah matkul = mataKuliahRepository.findById(idMatkul)
+            .orElseThrow(() -> AdminException.notFound(
+                "Mata kuliah '" + idMatkul + "' belum terdaftar pada data master mata kuliah."
+            ));
+        Dosen koordinator = cariDosenWajib(nidKoordinator, "Dosen koordinator");
+        Map<String, Dosen> dosenByNid = new HashMap<>();
+        dosenByNid.put(nidKoordinator, koordinator);
+        for (String nid : nidPemegang) {
+            if (nid != null && !dosenByNid.containsKey(nid)) {
+                dosenByNid.put(nid, cariDosenWajib(nid, "Dosen pemegang kelas"));
+            }
+        }
+
+        Optional<MataKuliahBuka> mkbLama = mataKuliahBukaRepository.findByMatkulAndSemesterWithDetails(idMatkul, semester);
+        boolean baru = mkbLama.isEmpty();
+        MataKuliahBuka mkb;
+        Set<String> kodeTerpakai = new HashSet<>();
+        if (baru) {
+            mkb = mataKuliahBukaRepository.save(new MataKuliahBuka(null, matkul, semester, koordinator));
+        } else {
+            mkb = mkbLama.get();
+            kodeTerpakai.addAll(kelasRepository.findKodeKelasByIdMatkulBuka(mkb.getIdMatkulBuka()));
+            if (!mkb.getKoordinator().getNomorIndukDosen().trim().equals(nidKoordinator)) {
+                mkb.setKoordinator(koordinator);
+                mkb = mataKuliahBukaRepository.save(mkb);
+            }
+        }
+
+        List<String> kodeBaru = kodeKelasBerikutnya(kodeTerpakai, daftarPemegang.size());
+        if (kodeBaru.size() < daftarPemegang.size()) {
+            throw AdminException.conflict(
+                "Kode kelas A-Z untuk mata kuliah " + idMatkul + " pada semester " + semester
+                    + " tidak cukup untuk membuka " + daftarPemegang.size() + " kelas lagi."
+            );
+        }
+
+        List<KelasAdminDTO> hasil = new ArrayList<>();
+        for (int i = 0; i < kodeBaru.size(); i++) {
+            String nid = nidPemegang.get(i);
+            Dosen pemegang = nid == null ? koordinator : dosenByNid.get(nid);
+            hasil.add(toKelasDto(kelasRepository.save(new Kelas(null, mkb, kodeBaru.get(i), pemegang))));
+        }
+
+        return new BukaMataKuliahAdminDTO(
+            mkb.getIdMatkulBuka(),
+            semester,
+            idMatkul,
+            matkul.getNama(),
+            nidKoordinator,
+            mkb.getKoordinator().getNama(),
+            baru,
+            hasil
+        );
+    }
+
+    /** Mengambil {@code jumlah} kode huruf berikutnya (A..Z) yang belum dipakai. Hasil bisa kurang bila huruf habis. */
+    static List<String> kodeKelasBerikutnya(Set<String> kodeTerpakai, int jumlah) {
+        List<String> hasil = new ArrayList<>();
+        for (char huruf = 'A'; huruf <= 'Z' && hasil.size() < jumlah; huruf++) {
+            String kode = String.valueOf(huruf);
+            if (!kodeTerpakai.contains(kode)) {
+                hasil.add(kode);
+            }
+        }
+        return hasil;
+    }
+
+    /** Mengganti dosen koordinator sebuah mata kuliah buka. Mata kuliah, semester, dan kelasnya tidak berubah. */
+    @Transactional
+    public MataKuliahBukaAdminDTO ubahMataKuliahBuka(Integer idMatkulBuka, UbahMataKuliahBukaRequestDTO request) {
+        AdminInputValidator.wajibBody(request);
+        if (idMatkulBuka == null) {
+            throw AdminException.badRequest("ID mata kuliah buka wajib diisi.");
+        }
+        MataKuliahBuka mkb = mataKuliahBukaRepository.findByIdWithDetails(idMatkulBuka)
+            .orElseThrow(() -> AdminException.notFound(
+                "Mata kuliah buka dengan ID " + idMatkulBuka + " tidak ditemukan."
+            ));
+        String nidKoordinator = AdminInputValidator.identitasWajib(request.nomorIndukKoordinator(), "Nomor induk koordinator");
+        Dosen koordinator = cariDosenWajib(nidKoordinator, "Dosen koordinator");
+
+        mkb.setKoordinator(koordinator);
+        MataKuliahBuka tersimpan = mataKuliahBukaRepository.save(mkb);
+        MataKuliah mk = tersimpan.getMatakuliah();
+        return new MataKuliahBukaAdminDTO(
+            tersimpan.getIdMatkulBuka(),
+            tersimpan.getSemesterAkademik().trim(),
+            mk.getIdMatkul().trim(),
+            mk.getNama(),
+            mk.getSks() == null ? null : mk.getSks().intValue(),
+            koordinator.getNomorIndukDosen().trim(),
+            koordinator.getNama()
+        );
+    }
+
+    /**
+     * Mengubah kelas: hanya kode kelas dan pemegang kelas. Mata kuliah, semester, dan koordinator tidak disentuh
+     * (koordinator diubah lewat {@link #ubahMataKuliahBuka}). Pemegang kelas kosong = dosen koordinator.
+     */
+    @Transactional
+    public KelasAdminDTO ubahKelas(Integer idKelas, KelasUbahRequestDTO request) {
         AdminInputValidator.wajibBody(request);
         if (idKelas == null) {
             throw AdminException.badRequest("ID kelas wajib diisi.");
@@ -123,14 +260,11 @@ public class AdminJadwalService {
         Kelas kelas = kelasRepository.findByIdWithDetails(idKelas)
             .orElseThrow(() -> AdminException.notFound("Kelas dengan ID " + idKelas + " tidak ditemukan."));
 
-        String nidKoordinator = AdminInputValidator.identitasWajib(request.nomorIndukKoordinator(), "Nomor induk koordinator");
         String kodeKelas = AdminInputValidator.kodeKelasWajib(request.kodeKelas());
-        String nidPj = AdminInputValidator.identitasOpsional(request.nomorIndukPenanggungJawab(), "Nomor induk penanggung jawab");
-
-        Dosen koordinator = cariDosenWajib(nidKoordinator, "Dosen koordinator");
-        Dosen penanggungJawab = nidPj == null ? null : cariDosenWajib(nidPj, "Dosen penanggung jawab");
+        String nidPj = AdminInputValidator.identitasOpsional(request.nomorIndukPenanggungJawab(), "Nomor induk pemegang kelas");
 
         MataKuliahBuka mkb = kelas.getMataKuliahBuka();
+        Dosen penanggungJawab = nidPj == null ? mkb.getKoordinator() : cariDosenWajib(nidPj, "Dosen pemegang kelas");
         if (kelasRepository.existsByMataKuliahBuka_IdMatkulBukaAndKodeKelasIgnoreCaseAndIdKelasNot(
             mkb.getIdMatkulBuka(), kodeKelas, idKelas
         )) {
@@ -139,10 +273,6 @@ public class AdminJadwalService {
                     + " pada semester " + mkb.getSemesterAkademik().trim() + " sudah terdaftar."
             );
         }
-
-        sinkronkanMataKuliah(mkb.getMatakuliah(), request.namaMatkul(), request.sks());
-        mkb.setKoordinator(koordinator);
-        mataKuliahBukaRepository.save(mkb);
 
         kelas.setKodeKelas(kodeKelas);
         kelas.setPenanggungJawab(penanggungJawab);
@@ -252,6 +382,13 @@ public class AdminJadwalService {
         }
         Kuliah kuliah = kuliahRepository.findByIdWithDetails(idKuliah)
             .orElseThrow(() -> AdminException.notFound("Jadwal kuliah dengan ID " + idKuliah + " tidak ditemukan."));
+
+        // Edit hanya mengubah jadwalnya; memindahkan sesi ke kelas lain dilakukan dengan hapus lalu tambah baru.
+        if (request != null && request.idKelas() != null && kuliah.getKelas() != null
+            && !request.idKelas().equals(kuliah.getKelas().getIdKelas())) {
+            throw AdminException.badRequest(
+                "Kelas jadwal kuliah tidak dapat diubah. Hapus jadwal ini lalu tambahkan jadwal baru untuk kelas lain.");
+        }
 
         IsianKuliah isian = validasiDanCekKonflikKuliah(request, idKuliah);
         kuliah.setKelas(isian.kelas());

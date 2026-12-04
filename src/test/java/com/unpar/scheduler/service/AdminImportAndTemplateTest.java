@@ -52,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -80,16 +81,19 @@ class AdminImportAndTemplateTest {
 
     @Test
     void generatedTemplatesAndReaderMatchUpdatedHeadersAndSamples() throws Exception {
-        assertEquals("Data Dosen harus sudah diimport.", ImportJenis.MATA_KULIAH_BUKA.getPrasyarat());
+        assertEquals(
+            "Data Dosen harus sudah diimport dan mata kuliah harus sudah terdaftar pada tab Mata Kuliah.",
+            ImportJenis.MATA_KULIAH_BUKA.getPrasyarat()
+        );
         assertTemplateHeadersAndRoundTrip(
             ImportJenis.MATA_KULIAH_BUKA,
             List.of(
-                "semesterAkademik", "semesterSaatIni", "idMatkul", "namaMatkul", "sks",
+                "semesterAkademik", "kode ganjil/genap", "idMatkul", "namaMatkul", "sks",
                 "nomorIndukKoordinator", "kodeKelas", "nomorIndukPemegangKelas"
             ),
             Map.of(
                 "semesterAkademik", "2627",
-                "semesterSaatIni", "1",
+                "kode ganjil/genap", "1",
                 "idMatkul", "IF2110",
                 "namaMatkul", "Algoritma dan Struktur Data",
                 "sks", "4",
@@ -102,12 +106,12 @@ class AdminImportAndTemplateTest {
         assertTemplateHeadersAndRoundTrip(
             ImportJenis.JADWAL_KULIAH,
             List.of(
-                "semesterAkademik", "semesterSaatIni", "idMatkul", "kodeKelas",
+                "semesterAkademik", "kode ganjil/genap", "idMatkul", "kodeKelas",
                 "nomorIndukPengajar", "hari", "jamMulai", "jamSelesai", "ruangan", "tipePertemuan"
             ),
             Map.of(
                 "semesterAkademik", "2627",
-                "semesterSaatIni", "1",
+                "kode ganjil/genap", "1",
                 "idMatkul", "IF2110",
                 "kodeKelas", "A",
                 "nomorIndukPengajar", "1975031501",
@@ -122,13 +126,13 @@ class AdminImportAndTemplateTest {
         assertTemplateHeadersAndRoundTrip(
             ImportJenis.JADWAL_UJIAN,
             List.of(
-                "semesterAkademik", "semesterSaatIni", "idMatkul",
+                "semesterAkademik", "kode ganjil/genap", "idMatkul",
                 "jenisUjian", "tanggal", "jamMulai", "jamSelesai", "ruangan",
                 "pengawas1", "pengawas2", "pengawas3"
             ),
             Map.ofEntries(
                 Map.entry("semesterAkademik", "2627"),
-                Map.entry("semesterSaatIni", "1"),
+                Map.entry("kode ganjil/genap", "1"),
                 Map.entry("idMatkul", "IF2110"),
                 Map.entry("jenisUjian", "UTS"),
                 Map.entry("tanggal", "2026-10-19"),
@@ -171,7 +175,7 @@ class AdminImportAndTemplateTest {
         // Kelas baru di semester baru (Ganjil 2026/2027), lengkap dengan pemegang kelas.
         ImportRow rowCreate = new ImportRow(2, Map.of(
             "semesterAkademik", "2627",
-            "semesterSaatIni", "1",
+            "kode ganjil/genap", "1",
             "idMatkul", "IF2110",
             "nomorIndukKoordinator", "1975031501",
             "kodeKelas", "A",
@@ -180,7 +184,7 @@ class AdminImportAndTemplateTest {
         // Kelas lama, kolom pemegang kelas kosong: pemegang kelas yang sudah ada tidak boleh hilang.
         ImportRow rowKeep = new ImportRow(3, Map.of(
             "semesterAkademik", "2627",
-            "semesterSaatIni", "Genap",
+            "kode ganjil/genap", "Genap",
             "idMatkul", "IF2110",
             "nomorIndukKoordinator", "1975031501",
             "kodeKelas", "B"
@@ -188,7 +192,7 @@ class AdminImportAndTemplateTest {
         // Kelas lama, kolom pemegang kelas terisi dosen lain: pemegang kelas diganti.
         ImportRow rowChange = new ImportRow(4, Map.of(
             "semesterAkademik", "2627",
-            "semesterSaatIni", "Genap",
+            "kode ganjil/genap", "Genap",
             "idMatkul", "IF2110",
             "nomorIndukKoordinator", "1975031501",
             "kodeKelas", "C",
@@ -236,7 +240,7 @@ class AdminImportAndTemplateTest {
             ImportException.class,
             () -> handler.proses(List.of(new ImportRow(2, Map.of(
                 "semesterAkademik", "2627",
-                "semesterSaatIni", "1",
+                "kode ganjil/genap", "1",
                 "idMatkul", "IF2110",
                 "nomorIndukKoordinator", "1975031501",
                 "kodeKelas", "A",
@@ -250,7 +254,7 @@ class AdminImportAndTemplateTest {
     @Test
     void mataKuliahBukaReaderAcceptsLegacyHeaderWithoutPemegangKelasButStillRequiresOtherColumns() throws Exception {
         List<String> legacy = List.of(
-            "semesterAkademik", "semesterSaatIni", "idMatkul", "namaMatkul", "sks", "nomorIndukKoordinator", "kodeKelas"
+            "semesterAkademik", "kode ganjil/genap", "idMatkul", "namaMatkul", "sks", "nomorIndukKoordinator", "kodeKelas"
         );
         List<String> legacyValues = List.of("2627", "1", "IF2110", "Algoritma dan Struktur Data", "4", "1975031501", "A");
 
@@ -272,30 +276,70 @@ class AdminImportAndTemplateTest {
     }
 
     @Test
-    void mataKuliahBukaImportAutoRegistersNewCourseAndRequiresFieldsWhenMissing() {
+    void mataKuliahBukaImportRequiresCourseInMasterAndNeverReadsNameOrSks() {
         MataKuliahBukaImportHandler handler = new MataKuliahBukaImportHandler(
             mataKuliahRepository, dosenRepository, mataKuliahBukaRepository, kelasRepository, entityManager
         );
 
         Dosen dosenBudi = new Dosen("1975031501", "Dr. Budi Santoso", null);
-        when(mataKuliahRepository.findAllById(any())).thenReturn(List.of());
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma dan Struktur Data", (short) 4);
         when(dosenRepository.findAllById(any())).thenReturn(List.of(dosenBudi));
+        when(mataKuliahRepository.findAllById(any())).thenReturn(List.of());
 
-        ImportException missingCourseInfo = assertThrows(
+        // Kode belum ada di master: ditolak, walaupun nama dan SKS diisi lengkap (tidak ada auto-daftar lagi).
+        ImportException unknownCourse = assertThrows(
             ImportException.class,
             () -> handler.proses(List.of(new ImportRow(2, Map.of(
                 "semesterAkademik", "2627",
-                "semesterSaatIni", "1",
+                "kode ganjil/genap", "1",
                 "idMatkul", "IF9901",
+                "namaMatkul", "Kecerdasan Buatan",
+                "sks", "3",
                 "nomorIndukKoordinator", "1975031501",
                 "kodeKelas", "A"
             ))))
         );
-        assertEquals(ImportException.Kode.DATA_TIDAK_VALID, missingCourseInfo.getKode());
-        assertEquals(List.of("namaMatkul", "sks"), missingCourseInfo.getErrors().stream().map(ImportErrorDTO::kolom).toList());
+        assertEquals(ImportException.Kode.DATA_TIDAK_VALID, unknownCourse.getKode());
+        assertEquals(List.of("idMatkul"), unknownCourse.getErrors().stream().map(ImportErrorDTO::kolom).toList());
+        verify(entityManager, never()).persist(any());
 
+        // Kode ada di master: nama/SKS pada sheet (beda huruf, bahkan angka tidak valid) diabaikan sepenuhnya.
+        when(mataKuliahRepository.findAllById(any())).thenReturn(List.of(mk));
         when(mataKuliahBukaRepository.findAllBySemesterIn(any())).thenReturn(List.of());
         when(kelasRepository.findAllWithMatkulBySemesterIn(any())).thenReturn(List.of());
+
+        ImportResultDTO imported = handler.proses(List.of(new ImportRow(2, Map.of(
+            "semesterAkademik", "2627",
+            "kode ganjil/genap", "1",
+            "idMatkul", "if2110",
+            "namaMatkul", "ALGORITMA & STRUKTUR DATA",
+            "sks", "bukan angka",
+            "nomorIndukKoordinator", "1975031501",
+            "kodeKelas", "A"
+        ))));
+
+        assertEquals(1, imported.dibuat());
+        assertEquals("Algoritma dan Struktur Data", mk.getNama());
+        assertEquals((short) 4, mk.getSks());
+        verify(entityManager, never()).persist(any(MataKuliah.class));
+    }
+
+    @Test
+    void mataKuliahBukaImportFillsBlankPemegangKelasWithCoordinatorOnlyWhenNoneExists() {
+        MataKuliahBukaImportHandler handler = new MataKuliahBukaImportHandler(
+            mataKuliahRepository, dosenRepository, mataKuliahBukaRepository, kelasRepository, entityManager
+        );
+
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma dan Struktur Data", (short) 4);
+        Dosen budi = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        Dosen widodo = new Dosen("1978042002", "Ir. Widodo", null);
+        MataKuliahBuka mkb = new MataKuliahBuka(11, mk, "26271", budi);
+        Kelas tanpaPemegang = new Kelas(21, mkb, "B", null);
+        Kelas denganPemegang = new Kelas(22, mkb, "C", widodo);
+        when(mataKuliahRepository.findAllById(any())).thenReturn(List.of(mk));
+        when(dosenRepository.findAllById(any())).thenReturn(List.of(budi, widodo));
+        when(mataKuliahBukaRepository.findAllBySemesterIn(any())).thenReturn(List.of(mkb));
+        when(kelasRepository.findAllWithMatkulBySemesterIn(any())).thenReturn(List.of(tanpaPemegang, denganPemegang));
 
         List<Object> persisted = new ArrayList<>();
         doAnswer(inv -> {
@@ -303,28 +347,24 @@ class AdminImportAndTemplateTest {
             return null;
         }).when(entityManager).persist(any());
 
-        ImportResultDTO imported = handler.proses(List.of(new ImportRow(2, Map.of(
-            "semesterAkademik", "2627",
-            "semesterSaatIni", "1",
-            "idMatkul", "IF9901",
-            "namaMatkul", "Kecerdasan Buatan",
-            "sks", "3",
-            "nomorIndukKoordinator", "1975031501",
-            "kodeKelas", "A"
-        ))));
-        assertEquals(1, imported.dibuat());
-
-        MataKuliah createdMk = persisted.stream()
-            .filter(MataKuliah.class::isInstance)
-            .map(MataKuliah.class::cast)
-            .findFirst()
-            .orElseThrow();
-        assertEquals("IF9901", createdMk.getIdMatkul());
-        assertEquals("Kecerdasan Buatan", createdMk.getNama());
-        assertEquals((short) 3, createdMk.getSks());
-        assertTrue(persisted.indexOf(createdMk) < persisted.indexOf(
-            persisted.stream().filter(MataKuliahBuka.class::isInstance).findFirst().orElseThrow()
+        // Semua baris tanpa kolom pemegang kelas: A baru, B lama tanpa pemegang, C lama dengan pemegang.
+        ImportResultDTO result = handler.proses(List.of(
+            new ImportRow(2, Map.of("semesterAkademik", "2627", "kode ganjil/genap", "1", "idMatkul", "IF2110",
+                "nomorIndukKoordinator", "1975031501", "kodeKelas", "A")),
+            new ImportRow(3, Map.of("semesterAkademik", "2627", "kode ganjil/genap", "1", "idMatkul", "IF2110",
+                "nomorIndukKoordinator", "1975031501", "kodeKelas", "B")),
+            new ImportRow(4, Map.of("semesterAkademik", "2627", "kode ganjil/genap", "1", "idMatkul", "IF2110",
+                "nomorIndukKoordinator", "1975031501", "kodeKelas", "C"))
         ));
+
+        assertEquals(1, result.dibuat());
+        assertEquals(1, result.diperbarui());
+        assertEquals(1, result.tidakBerubah());
+        Kelas dibuat = persisted.stream().filter(Kelas.class::isInstance).map(Kelas.class::cast).findFirst().orElseThrow();
+        assertEquals("A", dibuat.getKodeKelas());
+        assertEquals("1975031501", dibuat.getPenanggungJawab().getNomorIndukDosen());
+        assertEquals("1975031501", tanpaPemegang.getPenanggungJawab().getNomorIndukDosen());
+        assertEquals("1978042002", denganPemegang.getPenanggungJawab().getNomorIndukDosen());
     }
 
     @Test
@@ -348,7 +388,7 @@ class AdminImportAndTemplateTest {
 
         ImportResultDTO kuliahResult = kuliahHandler.proses(List.of(new ImportRow(2, Map.of(
             "semesterAkademik", "2627",
-            "semesterSaatIni", "Ganjil",
+            "kode ganjil/genap", "Ganjil",
             "idMatkul", "IF2110",
             "kodeKelas", "A",
             "nomorIndukPengajar", "1975031501",
@@ -370,7 +410,7 @@ class AdminImportAndTemplateTest {
 
         ImportResultDTO ujianResult = ujianHandler.proses(List.of(new ImportRow(2, Map.of(
             "semesterAkademik", "2627",
-            "semesterSaatIni", "Pendek",
+            "kode ganjil/genap", "Pendek",
             "idMatkul", "IF2110",
             "jenisUjian", "UAS",
             "tanggal", "2027-07-12",
@@ -402,20 +442,20 @@ class AdminImportAndTemplateTest {
             ImportException.class,
             () -> mkbHandler.proses(List.of(new ImportRow(2, Map.of(
                 "semesterAkademik", "2627",
-                "semesterSaatIni", "4",
+                "kode ganjil/genap", "4",
                 "idMatkul", "IF2110",
                 "nomorIndukKoordinator", "1975031501",
                 "kodeKelas", "A"
             ))))
         );
         assertEquals(ImportException.Kode.DATA_TIDAK_VALID, invalidPeriode.getKode());
-        assertTrue(invalidPeriode.getErrors().stream().anyMatch(e -> "semesterSaatIni".equals(e.kolom())));
+        assertTrue(invalidPeriode.getErrors().stream().anyMatch(e -> "kode ganjil/genap".equals(e.kolom())));
 
         ImportException invalidTahun = assertThrows(
             ImportException.class,
             () -> kuliahHandler.proses(List.of(new ImportRow(2, Map.of(
                 "semesterAkademik", "26271",
-                "semesterSaatIni", "1",
+                "kode ganjil/genap", "1",
                 "idMatkul", "IF2110",
                 "kodeKelas", "A",
                 "nomorIndukPengajar", "1975031501",
@@ -433,7 +473,7 @@ class AdminImportAndTemplateTest {
             ImportException.class,
             () -> ujianHandler.proses(List.of(new ImportRow(2, Map.of(
                 "semesterAkademik", "2627",
-                "semesterSaatIni", "Summer",
+                "kode ganjil/genap", "Summer",
                 "idMatkul", "IF2110",
                 "jenisUjian", "UTS",
                 "tanggal", "2026-10-19",
@@ -443,7 +483,7 @@ class AdminImportAndTemplateTest {
             ))))
         );
         assertEquals(ImportException.Kode.DATA_TIDAK_VALID, invalidSummer.getKode());
-        assertEquals(List.of("semesterSaatIni"), invalidSummer.getErrors().stream().map(ImportErrorDTO::kolom).toList());
+        assertEquals(List.of("kode ganjil/genap"), invalidSummer.getErrors().stream().map(ImportErrorDTO::kolom).toList());
     }
 
     @Test
@@ -462,7 +502,7 @@ class AdminImportAndTemplateTest {
             ImportException.class,
             () -> handler.proses(List.of(new ImportRow(2, Map.of(
                 "semesterAkademik", "2627",
-                "semesterSaatIni", "1",
+                "kode ganjil/genap", "1",
                 "idMatkul", "IF2110",
                 "jenisUjian", "UTS",
                 "tanggal", "2026-10-19",
@@ -481,7 +521,7 @@ class AdminImportAndTemplateTest {
             ImportException.class,
             () -> handler.proses(List.of(new ImportRow(2, Map.of(
                 "semesterAkademik", "2627",
-                "semesterSaatIni", "1",
+                "kode ganjil/genap", "1",
                 "idMatkul", "IF2110",
                 "jenisUjian", "UTS",
                 "tanggal", "2026-10-19",
@@ -504,7 +544,7 @@ class AdminImportAndTemplateTest {
 
         ImportResultDTO created = handler.proses(List.of(new ImportRow(2, Map.ofEntries(
             Map.entry("semesterAkademik", "2627"),
-            Map.entry("semesterSaatIni", "1"),
+            Map.entry("kode ganjil/genap", "1"),
             Map.entry("idMatkul", "IF2110"),
             Map.entry("jenisUjian", "UTS"),
             Map.entry("tanggal", "2026-10-19"),
@@ -527,7 +567,7 @@ class AdminImportAndTemplateTest {
 
         ImportResultDTO updated = handler.proses(List.of(new ImportRow(2, Map.of(
             "semesterAkademik", "2627",
-            "semesterSaatIni", "1",
+            "kode ganjil/genap", "1",
             "idMatkul", "IF2110",
             "jenisUjian", "UTS",
             "tanggal", "2026-10-19",
@@ -601,7 +641,7 @@ class AdminImportAndTemplateTest {
         List<ImportRow> parsed = sheetReader.baca(populatedBytes, jenis);
         assertEquals(1, parsed.size());
         ImportErrors errors = new ImportErrors();
-        assertEquals("26271", parsed.get(0).semesterTerpisah("semesterAkademik", "semesterSaatIni", errors));
+        assertEquals("26271", parsed.get(0).semesterTerpisah("semesterAkademik", "kode ganjil/genap", errors));
         errors.throwIfAny();
     }
 }

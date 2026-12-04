@@ -42,7 +42,7 @@
 .adm-page-btn:focus-visible,
 .adm-page-num:focus-visible,
 .adm-hub-card:focus-visible,
-.adm-cal-event:focus-visible,
+.adm-cal-event-link:focus-visible,
 .adm-select:focus-visible,
 .adm-input:focus-visible {
   outline: 2px solid #1d4ed8;
@@ -702,6 +702,17 @@
   flex: 1 1 260px;
 }
 
+.adm-card-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.adm-card-flush .adm-card-header {
+  margin-bottom: 0;
+}
+
 .adm-card-actions {
   display: flex;
   align-items: center;
@@ -1352,6 +1363,129 @@ input[type="text"].adm-search-input,
   color: #64748b;
 }
 
+/* Dropdown yang bisa dicari (dipakai form Buka Mata Kuliah & Kelas) */
+.adm-combobox {
+  position: relative;
+}
+
+.adm-combobox-input {
+  padding-right: 2.5rem;
+}
+
+.adm-combobox-clear {
+  position: absolute;
+  top: 50%;
+  right: 0.5rem;
+  width: 28px;
+  height: 28px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  font-size: 1.125rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.adm-combobox-clear:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.adm-combobox-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  max-height: 14rem;
+  overflow-y: auto;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+.adm-combobox-option {
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.adm-combobox-option.is-active {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+}
+
+.adm-combobox-option[aria-selected="true"] {
+  font-weight: 600;
+}
+
+.adm-combobox-option-sub {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: #64748b;
+}
+
+.adm-combobox-empty {
+  padding: 0.6rem 0.65rem;
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+/* Daftar pemegang kelas pada form Buka Mata Kuliah & Kelas */
+.adm-kelas-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.adm-kelas-row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.adm-kelas-row-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.adm-kelas-empty {
+  padding: 0.75rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+.adm-form-note {
+  padding: 0.625rem 0.75rem;
+  border-radius: 8px;
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.adm-form-note-warning {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+  color: #78350f;
+  /* Baris baru (\n) pada teks catatan ikut ditampilkan; spasi berlebih tetap dirapikan. */
+  white-space: pre-line;
+}
+
 .adm-modal-alert {
   display: flex;
   align-items: flex-start;
@@ -1541,11 +1675,39 @@ input[type="text"].adm-search-input,
   background-color: #ffffff;
 }
 
+/*
+ * Lebar kolom hari mengikuti jumlah sesi yang berdampingan pada hari itu (--lanes-N diisi oleh admin-lihat-jadwal.js):
+ * tiap sesi mendapat lebar minimal --lane-w, sehingga tidak ada blok yang dijepit. Kalender lebih lebar dari layar
+ * bisa digeser ke samping; kolom jam tetap menempel di kiri.
+ */
 .adm-cal-grid {
+  --time-w: 74px;
+  --lane-w: 168px;
+  --lane-gap: 4px;
+  --lane-pad: 8px;
+  --lanes-1: 1;
+  --lanes-2: 1;
+  --lanes-3: 1;
+  --lanes-4: 1;
+  --lanes-5: 1;
+  --lanes-6: 1;
+  --day-w-1: calc(var(--lanes-1) * var(--lane-w) + (var(--lanes-1) - 1) * var(--lane-gap) + var(--lane-pad));
+  --day-w-2: calc(var(--lanes-2) * var(--lane-w) + (var(--lanes-2) - 1) * var(--lane-gap) + var(--lane-pad));
+  --day-w-3: calc(var(--lanes-3) * var(--lane-w) + (var(--lanes-3) - 1) * var(--lane-gap) + var(--lane-pad));
+  --day-w-4: calc(var(--lanes-4) * var(--lane-w) + (var(--lanes-4) - 1) * var(--lane-gap) + var(--lane-pad));
+  --day-w-5: calc(var(--lanes-5) * var(--lane-w) + (var(--lanes-5) - 1) * var(--lane-gap) + var(--lane-pad));
+  --day-w-6: calc(var(--lanes-6) * var(--lane-w) + (var(--lanes-6) - 1) * var(--lane-gap) + var(--lane-pad));
   display: grid;
-  grid-template-columns: 74px repeat(6, minmax(160px, 1fr));
+  grid-template-columns:
+    var(--time-w)
+    minmax(var(--day-w-1), 1fr)
+    minmax(var(--day-w-2), 1fr)
+    minmax(var(--day-w-3), 1fr)
+    minmax(var(--day-w-4), 1fr)
+    minmax(var(--day-w-5), 1fr)
+    minmax(var(--day-w-6), 1fr);
   grid-template-rows: 42px repeat(24, 34px);
-  min-width: 1034px;
+  min-width: calc(var(--time-w) + var(--day-w-1) + var(--day-w-2) + var(--day-w-3) + var(--day-w-4) + var(--day-w-5) + var(--day-w-6));
   background-color: #ffffff;
 }
 
@@ -1581,6 +1743,13 @@ input[type="text"].adm-search-input,
 
 .adm-cal-day-head[data-day="6"] {
   border-right: 0;
+}
+
+/* Kolom hari bisa sangat lebar; label tetap terlihat di dalam area geser (di kanan kolom jam). */
+.adm-cal-day-label {
+  position: sticky;
+  left: calc(var(--time-w) + 8px);
+  right: 8px;
 }
 
 .adm-cal-time {
@@ -1764,19 +1933,12 @@ input[type="text"].adm-search-input,
   height: 100%;
   min-width: 0;
   margin: 0;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-radius: 8px;
   border: 1px solid #cbd5e1;
   text-align: left;
   font: inherit;
-  cursor: pointer;
   overflow: hidden;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
-}
-
-.adm-cal-event:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
 }
 
 .adm-cal-event-kuliah {
@@ -1784,17 +1946,9 @@ input[type="text"].adm-search-input,
   border-color: #bfdbfe;
 }
 
-.adm-cal-event-kuliah:hover {
-  background-color: #dbeafe;
-}
-
 .adm-cal-event-responsi {
   background-color: #fffbeb;
   border-color: #fde68a;
-}
-
-.adm-cal-event-responsi:hover {
-  background-color: #fef3c7;
 }
 
 .adm-cal-event-praktikum {
@@ -1802,44 +1956,26 @@ input[type="text"].adm-search-input,
   border-color: #a7f3d0;
 }
 
-.adm-cal-event-praktikum:hover {
-  background-color: #d1fae5;
-}
-
 .adm-cal-event-other {
   background-color: #f8fafc;
   border-color: #cbd5e1;
 }
 
-.adm-cal-event-other:hover {
-  background-color: #f1f5f9;
-}
-
-.adm-cal-event-kuliah .adm-cal-event-meta > span:first-child {
+.adm-cal-event-kuliah .adm-cal-event-kelas {
   color: #1e40af;
 }
 
-.adm-cal-event-responsi .adm-cal-event-meta > span:first-child {
+.adm-cal-event-responsi .adm-cal-event-kelas {
   color: #92400e;
 }
 
-.adm-cal-event-praktikum .adm-cal-event-meta > span:first-child {
+.adm-cal-event-praktikum .adm-cal-event-kelas {
   color: #065f46;
 }
 
-.adm-cal-event-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  color: #334155;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
 .adm-cal-event-title {
+  flex: 0 1 auto;
+  min-height: 0;
   font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1.25;
@@ -1850,23 +1986,66 @@ input[type="text"].adm-search-input,
   overflow: hidden;
 }
 
-.adm-cal-event-sub {
+.adm-cal-event-kelas {
+  flex: 0 0 auto;
   font-size: 0.725rem;
+  font-weight: 700;
   line-height: 1.25;
-  color: #475569;
+  color: #334155;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.adm-cal-event-room {
+.adm-cal-event-link {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: 0.725rem;
   font-weight: 600;
   line-height: 1.25;
-  color: #1e293b;
+  color: #1d4ed8;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.adm-cal-event-link:hover {
+  color: #1e3a8a;
+}
+
+/* Sesi 30 menit hanya setinggi satu baris: judul, kelas, dan link dijajarkan agar tidak ada yang terpotong. */
+.adm-cal-event[data-span="1"] {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.adm-cal-event[data-span="1"] .adm-cal-event-title {
+  flex: 1 1 0;
+  min-width: 0;
+  display: block;
+  font-size: 0.75rem;
   white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.adm-cal-event[data-span="1"] .adm-cal-event-kelas,
+.adm-cal-event[data-span="1"] .adm-cal-event-link {
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.adm-cal-event[data-span="1"] .adm-cal-event-link {
+  align-self: center;
+}
+
+.adm-cal-event[data-span="1"] .adm-cal-event-kelas-label {
+  display: none;
 }
 
 .adm-subtabs {
@@ -2037,8 +2216,7 @@ input[type="text"].adm-search-input,
     transition: none;
   }
 
-  .adm-hub-card:hover,
-  .adm-cal-event:hover {
+  .adm-hub-card:hover {
     transform: none;
   }
 }

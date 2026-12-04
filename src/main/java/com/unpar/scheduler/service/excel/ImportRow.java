@@ -26,6 +26,9 @@ public final class ImportRow {
     public record MasalahSel(String pesan) {
     }
 
+    /** Judul kolom jenis semester pada template (isinya 1 = Ganjil, 2 = Genap, 3 = Pendek). */
+    public static final String KOLOM_KODE_SEMESTER = "kode ganjil/genap";
+
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern KODE = Pattern.compile("^[A-Z0-9][A-Z0-9._-]*$");
     private static final Pattern KODE_KELAS = Pattern.compile("^[A-Z0-9]+$");

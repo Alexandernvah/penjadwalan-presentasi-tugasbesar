@@ -58,20 +58,24 @@ public enum ImportJenis {
         "Mata Kuliah & Kelas",
         "Mata kuliah yang dibuka pada suatu semester beserta kelasnya (satu baris per kelas). "
             + "Satu berkas mengisi mata kuliah buka (dengan koordinator) sekaligus kelas (dengan pemegang kelas). "
+            + "Mata kuliah dicocokkan lewat kode (idMatkul) dengan data Mata Kuliah; nama dan SKS tidak diubah oleh import. "
             + "Semester baru disimpan terpisah; data semester sebelumnya tidak tertimpa.",
-        "Data Dosen harus sudah diimport.",
+        "Data Dosen harus sudah diimport dan mata kuliah harus sudah terdaftar pada tab Mata Kuliah.",
         true,
         List.of(
             Kolom.teks("semesterAkademik", "4 digit tahun ajaran, contoh: 2627 untuk 2026/2027.", "2627"),
-            Kolom.teks("semesterSaatIni", "Jenis semester: 1 = Ganjil, 2 = Genap.", "1"),
-            Kolom.teks("idMatkul", "Kode mata kuliah (maks. 10 karakter). Didaftarkan otomatis jika belum ada.", "IF2110"),
-            Kolom.teksOpsional("namaMatkul", "Nama mata kuliah (wajib jika kode belum terdaftar, maks. 100 karakter).", "Algoritma dan Struktur Data"),
-            Kolom.angkaOpsional("sks", "Jumlah SKS 1 sampai 24 (wajib jika kode belum terdaftar).", "4"),
+            Kolom.teks(ImportRow.KOLOM_KODE_SEMESTER, "Jenis semester: isi 1 untuk Ganjil atau 2 untuk Genap.", "1"),
+            Kolom.teks("idMatkul", "Kode mata kuliah (huruf besar/kecil sama saja) yang SUDAH terdaftar pada tab Mata Kuliah. "
+                + "Ini satu-satunya kolom mata kuliah yang dibaca saat import.", "IF2110"),
+            Kolom.teksOpsional("namaMatkul", "Hanya untuk keterbacaan admin, tidak dibaca saat import "
+                + "(nama mengikuti data Mata Kuliah).", "Algoritma dan Struktur Data"),
+            Kolom.angkaOpsional("sks", "Hanya untuk keterbacaan admin, tidak dibaca saat import "
+                + "(SKS mengikuti data Mata Kuliah).", "4"),
             Kolom.teks("nomorIndukKoordinator", "Nomor induk dosen KOORDINATOR mata kuliah (harus sudah terdaftar). "
                 + "Semua baris dengan mata kuliah dan semester yang sama harus berisi koordinator yang sama.", "1975031501"),
             Kolom.teks("kodeKelas", "Kode kelas, maks. 5 karakter huruf/angka.", "A"),
             Kolom.teksOpsional("nomorIndukPemegangKelas", "Nomor induk dosen pemegang kelas (opsional, harus sudah terdaftar). "
-                + "Jika dikosongkan, pemegang kelas yang sudah tersimpan tidak diubah.", "1978042002")
+                + "Jika dikosongkan: kelas baru dipegang koordinator; pemegang kelas yang sudah tersimpan tidak diubah.", "1978042002")
         )
     ),
 
@@ -83,7 +87,7 @@ public enum ImportJenis {
         true,
         List.of(
             Kolom.teks("semesterAkademik", "4 digit tahun ajaran, contoh: 2627 untuk 2026/2027.", "2627"),
-            Kolom.teks("semesterSaatIni", "Jenis semester: 1 = Ganjil, 2 = Genap, 3 = Pendek.", "1"),
+            Kolom.teks(ImportRow.KOLOM_KODE_SEMESTER, "Jenis semester: isi 1 untuk Ganjil, 2 untuk Genap, atau 3 untuk Pendek.", "1"),
             Kolom.teks("idMatkul", "Kode mata kuliah.", "IF2110"),
             Kolom.teks("kodeKelas", "Kode kelas yang sudah terdaftar pada mata kuliah buka.", "A"),
             Kolom.teks("nomorIndukPengajar", "Nomor induk dosen pengajar sesi ini.", "1975031501"),
@@ -104,7 +108,7 @@ public enum ImportJenis {
         true,
         List.of(
             Kolom.teks("semesterAkademik", "4 digit tahun ajaran, contoh: 2627 untuk 2026/2027.", "2627"),
-            Kolom.teks("semesterSaatIni", "Jenis semester: 1 = Ganjil, 2 = Genap, 3 = Pendek.", "1"),
+            Kolom.teks(ImportRow.KOLOM_KODE_SEMESTER, "Jenis semester: isi 1 untuk Ganjil, 2 untuk Genap, atau 3 untuk Pendek.", "1"),
             Kolom.teks("idMatkul", "Kode mata kuliah.", "IF2110"),
             Kolom.pilihan("jenisUjian", "UTS atau UAS.", "UTS", List.of("UTS", "UAS")),
             Kolom.tanggal("tanggal", "Tanggal ujian, format yyyy-MM-dd (dd/MM/yyyy juga diterima).", "2026-10-19"),

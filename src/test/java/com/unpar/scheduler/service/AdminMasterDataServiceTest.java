@@ -33,6 +33,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -271,5 +272,42 @@ class AdminMasterDataServiceTest {
         assertNull(item.get("kodeKelas"));
         assertNull(item.get("nomorIndukPenanggungJawab"));
         org.mockito.Mockito.verify(mkbQuery).setParameter("semester", "26271");
+    }
+
+    @Test
+    void daftarMataKuliahCanFilterByPenggunaanAndRejectsUnknownValue() {
+        Query countQuery = mock(Query.class);
+        Query isiQuery = mock(Query.class);
+        java.util.List<String> jpql = new java.util.ArrayList<>();
+        when(em.createQuery(anyString())).thenAnswer(inv -> {
+            String teks = inv.getArgument(0);
+            jpql.add(teks);
+            return teks.startsWith("SELECT COUNT(*)") ? countQuery : isiQuery;
+        });
+        when(countQuery.getSingleResult()).thenReturn(0L);
+        when(isiQuery.getResultList()).thenReturn(Collections.emptyList());
+
+        masterDataService.daftar("mata-kuliah", null, null, 1, 10, "terpakai");
+        assertTrue(jpql.get(0).contains(" AND EXISTS (SELECT 1 FROM MataKuliahBuka"), jpql.get(0));
+        assertTrue(!jpql.get(0).contains("NOT EXISTS"));
+
+        jpql.clear();
+        masterDataService.daftar("mata-kuliah", null, null, 1, 10, " Belum-Terpakai ");
+        assertTrue(jpql.get(0).contains(" AND NOT EXISTS (SELECT 1 FROM MataKuliahBuka"), jpql.get(0));
+
+        jpql.clear();
+        masterDataService.daftar("mata-kuliah", null, null, 1, 10, null);
+        assertTrue(!jpql.get(0).contains("EXISTS"), jpql.get(0));
+
+        // Filter hanya berlaku untuk daftar mata kuliah master; jenis lain mengabaikannya.
+        jpql.clear();
+        masterDataService.daftar("dosen", null, null, 1, 10, "terpakai");
+        assertTrue(!jpql.get(0).contains("EXISTS"), jpql.get(0));
+
+        AdminException salah = assertThrows(
+            AdminException.class,
+            () -> masterDataService.daftar("mata-kuliah", null, null, 1, 10, "setengah")
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, salah.getStatus());
     }
 }

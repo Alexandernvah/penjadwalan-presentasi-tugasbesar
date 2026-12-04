@@ -5,8 +5,13 @@ import com.unpar.scheduler.dto.admin.JadwalKuliahRequestDTO;
 import com.unpar.scheduler.dto.admin.JadwalMatriksAdminDTO;
 import com.unpar.scheduler.dto.admin.JadwalUjianAdminDTO;
 import com.unpar.scheduler.dto.admin.JadwalUjianRequestDTO;
+import com.unpar.scheduler.dto.admin.BukaMataKuliahAdminDTO;
+import com.unpar.scheduler.dto.admin.BukaMataKuliahRequestDTO;
 import com.unpar.scheduler.dto.admin.KelasAdminDTO;
 import com.unpar.scheduler.dto.admin.KelasRequestDTO;
+import com.unpar.scheduler.dto.admin.KelasUbahRequestDTO;
+import com.unpar.scheduler.dto.admin.MataKuliahBukaAdminDTO;
+import com.unpar.scheduler.dto.admin.UbahMataKuliahBukaRequestDTO;
 import com.unpar.scheduler.service.AdminJadwalService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -41,7 +46,7 @@ public class AdminJadwalController {
     @PutMapping("/kelas/{idKelas}")
     public ResponseEntity<KelasAdminDTO> ubahKelas(
         @PathVariable Integer idKelas,
-        @RequestBody KelasRequestDTO request
+        @RequestBody KelasUbahRequestDTO request
     ) {
         return ResponseEntity.ok(jadwalService.ubahKelas(idKelas, request));
     }
@@ -50,6 +55,19 @@ public class AdminJadwalController {
     public ResponseEntity<Void> hapusKelas(@PathVariable Integer idKelas) {
         jadwalService.hapusKelas(idKelas);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/mata-kuliah-buka")
+    public ResponseEntity<BukaMataKuliahAdminDTO> bukaMataKuliah(@RequestBody BukaMataKuliahRequestDTO request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(jadwalService.bukaMataKuliah(request));
+    }
+
+    @PutMapping("/mata-kuliah-buka/{idMatkulBuka}")
+    public ResponseEntity<MataKuliahBukaAdminDTO> ubahMataKuliahBuka(
+        @PathVariable Integer idMatkulBuka,
+        @RequestBody UbahMataKuliahBukaRequestDTO request
+    ) {
+        return ResponseEntity.ok(jadwalService.ubahMataKuliahBuka(idMatkulBuka, request));
     }
 
     @DeleteMapping("/mata-kuliah-buka/{idMatkulBuka}")

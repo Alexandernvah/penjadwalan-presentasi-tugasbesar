@@ -1,5 +1,7 @@
 package com.unpar.scheduler.service;
 
+import com.unpar.scheduler.dto.admin.BukaMataKuliahAdminDTO;
+import com.unpar.scheduler.dto.admin.BukaMataKuliahRequestDTO;
 import com.unpar.scheduler.dto.admin.DosenAdminDTO;
 import com.unpar.scheduler.dto.admin.DosenRequestDTO;
 import com.unpar.scheduler.dto.admin.JadwalKuliahAdminDTO;
@@ -9,9 +11,13 @@ import com.unpar.scheduler.dto.admin.JadwalUjianAdminDTO;
 import com.unpar.scheduler.dto.admin.JadwalUjianRequestDTO;
 import com.unpar.scheduler.dto.admin.KelasAdminDTO;
 import com.unpar.scheduler.dto.admin.KelasRequestDTO;
+import com.unpar.scheduler.dto.admin.KelasUbahRequestDTO;
+import com.unpar.scheduler.dto.admin.MataKuliahBukaAdminDTO;
+import com.unpar.scheduler.dto.admin.UbahMataKuliahBukaRequestDTO;
 import com.unpar.scheduler.dto.admin.MahasiswaAdminDTO;
 import com.unpar.scheduler.dto.admin.MahasiswaRequestDTO;
 import com.unpar.scheduler.dto.admin.MataKuliahAdminDTO;
+import com.unpar.scheduler.dto.admin.MataKuliahPenggunaanDTO;
 import com.unpar.scheduler.dto.admin.MataKuliahRequestDTO;
 import com.unpar.scheduler.exception.AdminException;
 import com.unpar.scheduler.model.entity.Akun;
@@ -48,8 +54,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -227,9 +235,45 @@ class AdminCrudAndJadwalServiceTest {
 
         MataKuliah existingMk = new MataKuliah("IF2250", "Rekayasa Perangkat Lunak", (short) 3);
         when(mataKuliahRepository.findById("IF2250")).thenReturn(Optional.of(existingMk));
-        when(mataKuliahBukaRepository.existsByMatakuliah_IdMatkul("IF2250")).thenReturn(true);
+        when(mataKuliahBukaRepository.findDistinctSemesterByIdMatkul("IF2250")).thenReturn(List.of("26271", "26272"));
         AdminException mkBlocked = assertThrows(AdminException.class, () -> mataKuliahService.hapus("if2250"));
         assertEquals(HttpStatus.CONFLICT, mkBlocked.getStatus());
+        // Pesan menyebut semester pemakai supaya admin tahu mata kuliah buka mana yang harus dihapus lebih dulu.
+        assertTrue(mkBlocked.getMessage().contains("2026/2027"));
+        assertTrue(mkBlocked.getMessage().contains("Ganjil"));
+        assertTrue(mkBlocked.getMessage().contains("Genap"));
+        verify(mataKuliahRepository, never()).delete(any(MataKuliah.class));
+    }
+
+    @Test
+    void mataKuliahMasterEditChangesNameAndSksOnlyAndDeleteIsAllowedWhenNeverOpened() {
+        MataKuliah mk = new MataKuliah("IF2250", "Rekayasa Perangkat Lunak", (short) 3);
+        when(mataKuliahRepository.findById("IF2250")).thenReturn(Optional.of(mk));
+        when(mataKuliahRepository.save(any(MataKuliah.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MataKuliahAdminDTO diubah = mataKuliahService.ubah("if2250", new MataKuliahRequestDTO("IF9999", "Rekayasa Perangkat Lunak Lanjut", 4));
+        assertEquals("IF2250", diubah.idMatkul());
+        assertEquals("Rekayasa Perangkat Lunak Lanjut", diubah.nama());
+        assertEquals((short) 4, diubah.sks());
+
+        when(mataKuliahBukaRepository.findDistinctSemesterByIdMatkul("IF2250")).thenReturn(List.of());
+        mataKuliahService.hapus("IF2250");
+        verify(mataKuliahRepository).delete(mk);
+    }
+
+    @Test
+    void mataKuliahPenggunaanListsSemestersNewestFirstAndRejectsUnknownCode() {
+        when(mataKuliahRepository.existsById("IF2250")).thenReturn(true);
+        when(mataKuliahBukaRepository.findDistinctSemesterByIdMatkul("IF2250"))
+            .thenReturn(List.of("25261", "26271", "25262"));
+
+        MataKuliahPenggunaanDTO penggunaan = mataKuliahService.penggunaan("if2250");
+        assertEquals("IF2250", penggunaan.idMatkul());
+        assertEquals(List.of("26271", "25262", "25261"), penggunaan.semester());
+
+        when(mataKuliahRepository.existsById("IF0000")).thenReturn(false);
+        AdminException missing = assertThrows(AdminException.class, () -> mataKuliahService.penggunaan("IF0000"));
+        assertEquals(HttpStatus.NOT_FOUND, missing.getStatus());
     }
 
     @Test
@@ -271,13 +315,13 @@ class AdminCrudAndJadwalServiceTest {
         MataKuliahBuka mkb = new MataKuliahBuka(1, mk, "26271", koordinator);
         Kelas kelas = new Kelas(101, mkb, "A", koordinator);
         when(kelasRepository.findByIdWithDetails(101)).thenReturn(Optional.of(kelas));
-        KelasAdminDTO updatedKelas = jadwalService.ubahKelas(
-            101,
-            new KelasRequestDTO("26271", "IF2110", "1975031501", "B", null, "Algoritma Lanjut", 4)
-        );
-        assertEquals("Algoritma Lanjut", updatedKelas.namaMatkul());
+        // Edit kelas hanya mengubah kode kelas dan pemegang kelas; kosong = koordinator. Data matkul tidak tersentuh.
+        KelasAdminDTO updatedKelas = jadwalService.ubahKelas(101, new KelasUbahRequestDTO("b", null));
+        assertEquals("Algoritma dan Struktur Data", updatedKelas.namaMatkul());
         assertEquals(4, updatedKelas.sks());
         assertEquals("B", updatedKelas.kodeKelas());
+        assertEquals("1975031501", updatedKelas.nomorIndukPenanggungJawab());
+        assertEquals("1975031501", updatedKelas.nomorIndukKoordinator());
 
         when(mataKuliahBukaRepository.findByMatkulAndSemesterWithDetails("IF2110", "26271")).thenReturn(Optional.of(mkb));
         when(kelasRepository.existsByMataKuliahBuka_IdMatkulBukaAndKodeKelasIgnoreCase(1, "B")).thenReturn(true);
@@ -315,6 +359,157 @@ class AdminCrudAndJadwalServiceTest {
 
         jadwalService.hapusMataKuliahBuka(1);
         verify(mataKuliahBukaRepository).delete(mkb);
+    }
+
+    @Test
+    void ubahKelasChangesOnlyCodeAndHolderAndRejectsDuplicateCodeOrUnknownDosen() {
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma dan Struktur Data", (short) 4);
+        Dosen budi = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        Dosen siti = new Dosen("1980061202", "Dr. Siti Rahmawati", null);
+        MataKuliahBuka mkb = new MataKuliahBuka(1, mk, "26271", budi);
+        Kelas kelas = new Kelas(101, mkb, "A", budi);
+        when(kelasRepository.findByIdWithDetails(101)).thenReturn(Optional.of(kelas));
+        when(dosenRepository.findByNomorIndukDosen("1980061202")).thenReturn(Optional.of(siti));
+        when(dosenRepository.findByNomorIndukDosen("9999999999")).thenReturn(Optional.empty());
+        when(kelasRepository.save(any(Kelas.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        KelasAdminDTO hasil = jadwalService.ubahKelas(101, new KelasUbahRequestDTO("c", "1980061202"));
+        assertEquals("C", hasil.kodeKelas());
+        assertEquals("1980061202", hasil.nomorIndukPenanggungJawab());
+        assertEquals("1975031501", hasil.nomorIndukKoordinator());
+        verify(mataKuliahBukaRepository, never()).save(any(MataKuliahBuka.class));
+
+        when(kelasRepository.existsByMataKuliahBuka_IdMatkulBukaAndKodeKelasIgnoreCaseAndIdKelasNot(1, "B", 101))
+            .thenReturn(true);
+        AdminException duplikat = assertThrows(
+            AdminException.class, () -> jadwalService.ubahKelas(101, new KelasUbahRequestDTO("B", null))
+        );
+        assertEquals(HttpStatus.CONFLICT, duplikat.getStatus());
+        AdminException dosenHilang = assertThrows(
+            AdminException.class, () -> jadwalService.ubahKelas(101, new KelasUbahRequestDTO("D", "9999999999"))
+        );
+        assertEquals(HttpStatus.NOT_FOUND, dosenHilang.getStatus());
+        assertThrows(AdminException.class, () -> jadwalService.ubahKelas(101, new KelasUbahRequestDTO(" ", null)));
+    }
+
+    @Test
+    void ubahMataKuliahBukaReplacesCoordinatorOnly() {
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma dan Struktur Data", (short) 4);
+        Dosen budi = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        Dosen widodo = new Dosen("1978042002", "Ir. Widodo", null);
+        MataKuliahBuka mkb = new MataKuliahBuka(5, mk, "26271", budi);
+        Kelas kelasA = new Kelas(101, mkb, "A", budi);
+        when(mataKuliahBukaRepository.findByIdWithDetails(5)).thenReturn(Optional.of(mkb));
+        when(mataKuliahBukaRepository.findByIdWithDetails(99)).thenReturn(Optional.empty());
+        when(dosenRepository.findByNomorIndukDosen("1978042002")).thenReturn(Optional.of(widodo));
+        when(mataKuliahBukaRepository.save(any(MataKuliahBuka.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MataKuliahBukaAdminDTO hasil = jadwalService.ubahMataKuliahBuka(5, new UbahMataKuliahBukaRequestDTO("1978042002"));
+
+        assertEquals("1978042002", hasil.nomorIndukKoordinator());
+        assertEquals("Ir. Widodo", hasil.namaKoordinator());
+        assertEquals("26271", hasil.semesterAkademik());
+        assertEquals("IF2110", hasil.idMatkul());
+        assertEquals("1978042002", mkb.getKoordinator().getNomorIndukDosen());
+        assertEquals("1975031501", kelasA.getPenanggungJawab().getNomorIndukDosen());
+
+        assertThrows(AdminException.class, () -> jadwalService.ubahMataKuliahBuka(null, new UbahMataKuliahBukaRequestDTO("1978042002")));
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(
+            AdminException.class, () -> jadwalService.ubahMataKuliahBuka(99, new UbahMataKuliahBukaRequestDTO("1978042002"))
+        ).getStatus());
+        assertThrows(AdminException.class, () -> jadwalService.ubahMataKuliahBuka(5, new UbahMataKuliahBukaRequestDTO(null)));
+    }
+
+    @Test
+    void bukaMataKuliahCreatesClassesWithCoordinatorAsDefaultHolder() {
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma dan Struktur Data", (short) 4);
+        Dosen budi = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        Dosen siti = new Dosen("1980061202", "Dr. Siti Rahmawati", null);
+        when(mataKuliahRepository.findById("IF2110")).thenReturn(Optional.of(mk));
+        when(dosenRepository.findByNomorIndukDosen("1975031501")).thenReturn(Optional.of(budi));
+        when(dosenRepository.findByNomorIndukDosen("1980061202")).thenReturn(Optional.of(siti));
+        when(mataKuliahBukaRepository.findByMatkulAndSemesterWithDetails("IF2110", "26271")).thenReturn(Optional.empty());
+        when(mataKuliahBukaRepository.save(any(MataKuliahBuka.class))).thenAnswer(inv -> {
+            MataKuliahBuka mkb = inv.getArgument(0);
+            mkb.setIdMatkulBuka(7);
+            return mkb;
+        });
+        when(kelasRepository.save(any(Kelas.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        BukaMataKuliahAdminDTO hasil = jadwalService.bukaMataKuliah(new BukaMataKuliahRequestDTO(
+            "26271", "if2110", "1975031501", Arrays.asList(null, "1980061202", "  ")
+        ));
+
+        assertTrue(hasil.mataKuliahBukaBaru());
+        assertEquals(7, hasil.idMatkulBuka());
+        assertEquals(List.of("A", "B", "C"), hasil.kelas().stream().map(KelasAdminDTO::kodeKelas).toList());
+        assertEquals(
+            Arrays.asList("1975031501", "1980061202", "1975031501"),
+            hasil.kelas().stream().map(KelasAdminDTO::nomorIndukPenanggungJawab).toList()
+        );
+        verify(kelasRepository, times(3)).save(any(Kelas.class));
+        verify(kelasRepository, never()).findKodeKelasByIdMatkulBuka(any());
+    }
+
+    @Test
+    void bukaMataKuliahContinuesAfterExistingClassCodesAndUpdatesCoordinator() {
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma dan Struktur Data", (short) 4);
+        Dosen budi = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        Dosen widodo = new Dosen("1978042002", "Ir. Widodo", null);
+        MataKuliahBuka mkb = new MataKuliahBuka(5, mk, "26271", budi);
+        when(mataKuliahRepository.findById("IF2110")).thenReturn(Optional.of(mk));
+        when(dosenRepository.findByNomorIndukDosen("1978042002")).thenReturn(Optional.of(widodo));
+        when(mataKuliahBukaRepository.findByMatkulAndSemesterWithDetails("IF2110", "26271")).thenReturn(Optional.of(mkb));
+        when(mataKuliahBukaRepository.save(any(MataKuliahBuka.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(kelasRepository.findKodeKelasByIdMatkulBuka(5)).thenReturn(List.of("A", "B"));
+        when(kelasRepository.save(any(Kelas.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        BukaMataKuliahAdminDTO hasil = jadwalService.bukaMataKuliah(new BukaMataKuliahRequestDTO(
+            "26271", "IF2110", "1978042002", List.of("1978042002", "1978042002")
+        ));
+
+        assertFalse(hasil.mataKuliahBukaBaru());
+        assertEquals(List.of("C", "D"), hasil.kelas().stream().map(KelasAdminDTO::kodeKelas).toList());
+        assertEquals("1978042002", hasil.nomorIndukKoordinator());
+        assertEquals("1978042002", mkb.getKoordinator().getNomorIndukDosen());
+    }
+
+    @Test
+    void bukaMataKuliahRejectsInvalidInputWithoutSavingAnything() {
+        MataKuliah mk = new MataKuliah("IF2110", "Algoritma dan Struktur Data", (short) 4);
+        Dosen budi = new Dosen("1975031501", "Dr. Budi Santoso", null);
+        when(mataKuliahRepository.findById("IF2110")).thenReturn(Optional.of(mk));
+        when(mataKuliahRepository.findById("IF9999")).thenReturn(Optional.empty());
+        when(dosenRepository.findByNomorIndukDosen("1975031501")).thenReturn(Optional.of(budi));
+        when(dosenRepository.findByNomorIndukDosen("9999999999")).thenReturn(Optional.empty());
+
+        assertThrows(AdminException.class, () -> jadwalService.bukaMataKuliah(null));
+        assertThrows(AdminException.class, () -> jadwalService.bukaMataKuliah(
+            new BukaMataKuliahRequestDTO("26271", "IF2110", "1975031501", List.of())));
+        assertThrows(AdminException.class, () -> jadwalService.bukaMataKuliah(
+            new BukaMataKuliahRequestDTO("26271", "IF2110", "1975031501", Arrays.asList(new String[27]))));
+        assertThrows(AdminException.class, () -> jadwalService.bukaMataKuliah(
+            new BukaMataKuliahRequestDTO("2627", "IF2110", "1975031501", List.of("1975031501"))));
+        AdminException matkulHilang = assertThrows(AdminException.class, () -> jadwalService.bukaMataKuliah(
+            new BukaMataKuliahRequestDTO("26271", "IF9999", "1975031501", List.of("1975031501"))));
+        assertEquals(HttpStatus.NOT_FOUND, matkulHilang.getStatus());
+        AdminException dosenHilang = assertThrows(AdminException.class, () -> jadwalService.bukaMataKuliah(
+            new BukaMataKuliahRequestDTO("26271", "IF2110", "1975031501", Arrays.asList(null, "9999999999"))));
+        assertEquals(HttpStatus.NOT_FOUND, dosenHilang.getStatus());
+
+        verify(mataKuliahBukaRepository, never()).save(any(MataKuliahBuka.class));
+        verify(kelasRepository, never()).save(any(Kelas.class));
+    }
+
+    @Test
+    void kodeKelasBerikutnyaSkipsUsedLettersAndStopsAtZ() {
+        assertEquals(List.of("B", "D", "E"), AdminJadwalService.kodeKelasBerikutnya(Set.of("A", "C"), 3));
+        assertEquals(List.of("A"), AdminJadwalService.kodeKelasBerikutnya(Set.of("01", "X1"), 1));
+        Set<String> semuaKecualiZ = new java.util.HashSet<>();
+        for (char c = 'A'; c < 'Z'; c++) {
+            semuaKecualiZ.add(String.valueOf(c));
+        }
+        assertEquals(List.of("Z"), AdminJadwalService.kodeKelasBerikutnya(semuaKecualiZ, 3));
     }
 
     @Test
@@ -382,6 +577,17 @@ class AdminCrudAndJadwalServiceTest {
         );
         assertEquals("08:30", selfUpdated.jamMulai());
         assertEquals("PRAKTIKUM", selfUpdated.tipePertemuan());
+
+        // Edit tidak boleh memindahkan sesi ke kelas lain (hapus lalu tambah baru).
+        AdminException kelasDiganti = assertThrows(
+            AdminException.class,
+            () -> jadwalService.ubahJadwalKuliah(
+                50,
+                new JadwalKuliahRequestDTO(102, "1975031501", 2, "08:30", "10:30", "Ruang 9012", "PRAKTIKUM")
+            )
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, kelasDiganti.getStatus());
+        assertEquals(Integer.valueOf(101), existingKuliah.getKelas().getIdKelas());
 
         Ujian existingUjian = new Ujian(
             7, mkb1, "UTS", LocalDate.of(2026, 10, 19),

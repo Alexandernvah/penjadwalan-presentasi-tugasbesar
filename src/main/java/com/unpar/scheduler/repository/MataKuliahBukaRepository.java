@@ -40,4 +40,7 @@ public interface MataKuliahBukaRepository extends JpaRepository<MataKuliahBuka, 
     boolean existsByKoordinator_NomorIndukDosen(String nomorIndukDosen);
 
     boolean existsByMatakuliah_IdMatkul(String idMatkul);
+
+    @Query("SELECT DISTINCT TRIM(mkb.semesterAkademik) FROM MataKuliahBuka mkb WHERE mkb.matakuliah.idMatkul = :idMatkul")
+    List<String> findDistinctSemesterByIdMatkul(@Param("idMatkul") String idMatkul);
 }

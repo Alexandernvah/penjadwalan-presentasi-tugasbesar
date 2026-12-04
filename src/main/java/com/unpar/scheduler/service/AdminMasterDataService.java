@@ -42,6 +42,8 @@ public class AdminMasterDataService {
     public static final String STATUS_LENGKAP = "LENGKAP";
 
     private static final int UKURAN_DEFAULT = 10;
+    private static final String PENGGUNAAN_TERPAKAI = "terpakai";
+    private static final String PENGGUNAAN_BELUM_TERPAKAI = "belum-terpakai";
     private static final int UKURAN_MAKS = 100;
     private static final DateTimeFormatter FORMAT_JAM = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
 
@@ -126,6 +128,15 @@ public class AdminMasterDataService {
     }
 
     public MasterDataPageDTO daftar(String kodeJenis, String semester, String kataKunci, int halaman, int ukuran) {
+        return daftar(kodeJenis, semester, kataKunci, halaman, ukuran, null);
+    }
+
+    /**
+     * @param penggunaan hanya berlaku untuk daftar {@code mata-kuliah}: {@code terpakai} = pernah dibuka pada suatu
+     *                   semester, {@code belum-terpakai} = belum pernah dibuka (aman dihapus); kosong = semua.
+     */
+    public MasterDataPageDTO daftar(String kodeJenis, String semester, String kataKunci, int halaman, int ukuran,
+                                    String penggunaan) {
         boolean aliasKelas = kodeJenis != null && kodeJenis.trim().equalsIgnoreCase("kelas");
         ImportJenis jenis = aliasKelas ? ImportJenis.MATA_KULIAH_BUKA : ImportJenis.fromKode(kodeJenis);
         String kodeHasil = aliasKelas ? "kelas" : jenis.getKode();
@@ -151,6 +162,15 @@ public class AdminMasterDataService {
             .append(" WHERE (").append(spek.cari()).append(")");
         if (!filterSemester.isEmpty()) {
             dari.append(" AND TRIM(").append(spek.kolomSemester()).append(") = :semester");
+        }
+        String filterPenggunaan = penggunaan == null ? "" : penggunaan.trim().toLowerCase(Locale.ROOT);
+        if (!filterPenggunaan.isEmpty()
+            && !filterPenggunaan.equals(PENGGUNAAN_TERPAKAI) && !filterPenggunaan.equals(PENGGUNAAN_BELUM_TERPAKAI)) {
+            throw AdminException.badRequest("Filter penggunaan tidak valid. Gunakan 'terpakai' atau 'belum-terpakai'.");
+        }
+        if (!aliasKelas && jenis == ImportJenis.MATA_KULIAH && !filterPenggunaan.isEmpty()) {
+            dari.append(filterPenggunaan.equals(PENGGUNAAN_TERPAKAI) ? " AND EXISTS (" : " AND NOT EXISTS (")
+                .append("SELECT 1 FROM MataKuliahBuka mkbPakai WHERE mkbPakai.matakuliah.idMatkul = mk.idMatkul)");
         }
 
         Query hitung = em.createQuery("SELECT COUNT(*)" + dari);

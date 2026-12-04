@@ -31,8 +31,9 @@ public class AdminMasterDataController {
     public MasterDataPageDTO daftar(@PathVariable String jenis,
                                     @RequestParam(required = false) String semester,
                                     @RequestParam(required = false) String q,
+                                    @RequestParam(required = false) String penggunaan,
                                     @RequestParam(defaultValue = "1") int halaman,
                                     @RequestParam(defaultValue = "10") int ukuran) {
-        return masterDataService.daftar(jenis, semester, q, halaman, ukuran);
+        return masterDataService.daftar(jenis, semester, q, halaman, ukuran, penggunaan);
     }
 }

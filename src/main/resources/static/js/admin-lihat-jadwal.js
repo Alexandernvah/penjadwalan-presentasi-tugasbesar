@@ -303,40 +303,38 @@
     return clusters;
   }
 
+  // Blok di kalender hanya memuat nama mata kuliah dan kelas; warna menunjukkan tipe pertemuan (lihat legenda).
+  // Waktu, ruangan, tipe pertemuan, dan dosen pengajar ada di pop-up "Lihat detail".
   function buildEventBlock(entry, clusterStartSlot) {
     const row = entry.row;
     const typeKey = String(row.tipePertemuan || '').trim().toUpperCase();
     const typeClass = EVENT_TYPE_CLASS[typeKey] || 'adm-cal-event-other';
+    const judul = courseTitle(row);
+    const kelasText = 'Kelas ' + (row.kodeKelas || '-');
 
-    const btn = el('button', 'adm-cal-event ' + typeClass);
-    btn.type = 'button';
-    btn.dataset.lane = String(entry.lane);
-    btn.dataset.relStart = String(entry.startSlot - clusterStartSlot + 1);
-    btn.dataset.span = String(entry.spanSlots);
+    const block = el('div', 'adm-cal-event ' + typeClass);
+    block.dataset.lane = String(entry.lane);
+    block.dataset.relStart = String(entry.startSlot - clusterStartSlot + 1);
+    block.dataset.span = String(entry.spanSlots);
+    block.title = judul + ' - ' + kelasText;
 
-    const meta = el('div', 'adm-cal-event-meta');
-    meta.append(
-      el('span', null, typeKey || 'KULIAH'),
-      el('span', null, 'Kelas ' + (row.kodeKelas || '-'))
-    );
-
-    const title = el('div', 'adm-cal-event-title', courseTitle(row));
-    const timeText = (row.jamMulai || '-') + ' - ' + (row.jamSelesai || '-');
-    const roomText = String(row.ruangan || '').trim() || '-';
-    const lecturer = String(row.namaPengajar || '').trim();
-
-    btn.append(
-      meta,
-      title,
-      el('div', 'adm-cal-event-sub', timeText),
-      el('div', 'adm-cal-event-room', roomText)
-    );
-    if (lecturer) btn.appendChild(el('div', 'adm-cal-event-sub', lecturer));
-
-    btn.addEventListener('click', function () {
+    const link = el('button', 'adm-cal-event-link', 'Lihat detail');
+    link.type = 'button';
+    link.setAttribute('aria-label', 'Lihat detail ' + judul + ', ' + kelasText);
+    link.addEventListener('click', function () {
       openSessionModal(row);
     });
-    return btn;
+
+    // Kata "Kelas" dibungkus sendiri agar bisa disembunyikan pada blok 30 menit yang sangat sempit (tersisa huruf kelasnya).
+    const kelas = el('div', 'adm-cal-event-kelas');
+    kelas.append(el('span', 'adm-cal-event-kelas-label', 'Kelas '), document.createTextNode(row.kodeKelas || '-'));
+
+    block.append(
+      el('div', 'adm-cal-event-title', judul),
+      kelas,
+      link
+    );
+    return block;
   }
 
   function renderKuliahView() {
@@ -353,10 +351,24 @@
 
     const wrap = el('div', 'adm-cal-wrap');
     const grid = el('div', 'adm-cal-grid');
+
+    // Sesi yang jamnya bertumpuk ditaruh berdampingan; kolom hari dilebarkan sesuai jumlah sesi berdampingan terbanyak
+    // pada hari itu, jadi blok tidak terjepit (kalender bisa digeser ke samping).
+    const clustersByDay = {};
+    DAYS.forEach(function (day) {
+      const dayEntries = entries.filter(function (entry) { return entry.dayNum === day.num; });
+      const clusters = buildDayClusters(dayEntries);
+      clustersByDay[day.num] = clusters;
+      const lanes = clusters.reduce(function (max, cluster) { return Math.max(max, cluster.cols); }, 1);
+      grid.style.setProperty('--lanes-' + day.num, String(lanes));
+    });
+
     grid.appendChild(el('div', 'adm-cal-corner', 'Jam'));
 
     DAYS.forEach(function (day) {
-      const head = el('div', 'adm-cal-day-head', day.label);
+      // Label dibungkus agar bisa menempel di area yang terlihat saat kolom hari yang lebar digeser.
+      const head = el('div', 'adm-cal-day-head');
+      head.appendChild(el('span', 'adm-cal-day-label', day.label));
       head.dataset.day = String(day.num);
       grid.appendChild(head);
 
@@ -372,8 +384,7 @@
     }
 
     DAYS.forEach(function (day) {
-      const dayEntries = entries.filter(function (entry) { return entry.dayNum === day.num; });
-      buildDayClusters(dayEntries).forEach(function (cluster) {
+      clustersByDay[day.num].forEach(function (cluster) {
         const clusterSpan = cluster.endSlot - cluster.startSlot;
         const clusterEl = el('div', 'adm-cal-cluster');
         clusterEl.dataset.day = String(day.num);

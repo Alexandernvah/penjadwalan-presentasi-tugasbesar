@@ -78,4 +78,7 @@ public interface KelasRepository extends JpaRepository<Kelas, Integer> {
     );
 
     boolean existsByMataKuliahBuka_IdMatkulBukaAndIdKelasNot(Integer idMatkulBuka, Integer idKelas);
+
+    @Query("SELECT UPPER(TRIM(k.kodeKelas)) FROM Kelas k WHERE k.mataKuliahBuka.idMatkulBuka = :idMatkulBuka")
+    List<String> findKodeKelasByIdMatkulBuka(@Param("idMatkulBuka") Integer idMatkulBuka);
 }

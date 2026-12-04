@@ -66,7 +66,7 @@ public class JadwalKuliahImportHandler implements ImportHandler {
         Map<String, Integer> barisPerSesi = new HashMap<>();
 
         for (ImportRow r : baris) {
-            String semester = r.semesterTerpisah("semesterAkademik", "semesterSaatIni", errors);
+            String semester = r.semesterTerpisah("semesterAkademik", ImportRow.KOLOM_KODE_SEMESTER, errors);
             String idMatkul = r.kode("idMatkul", 10, errors);
             String kodeKelas = r.kodeKelas("kodeKelas", errors);
             String pengajar = r.identitas("nomorIndukPengajar", errors);
