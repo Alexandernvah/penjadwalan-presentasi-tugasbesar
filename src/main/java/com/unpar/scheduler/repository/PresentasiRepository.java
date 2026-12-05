@@ -124,4 +124,7 @@ public interface PresentasiRepository extends JpaRepository<Presentasi, Integer>
         ORDER BY p.tanggal ASC, p.jamMulai ASC
         """)
     List<Presentasi> findBySemesterWithDetails(@Param("semester") String semester);
+
+    @Query("SELECT p.kelompok.idKelompok FROM Presentasi p WHERE p.kelompok.idKelompok IN :kelompokIds")
+    List<Integer> findKelompokIdsYangTerjadwal(@Param("kelompokIds") Collection<Integer> kelompokIds);
 }

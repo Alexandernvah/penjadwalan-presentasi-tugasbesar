@@ -47,4 +47,18 @@ public interface AnggotaKelompokRepository extends JpaRepository<AnggotaKelompok
         ORDER BY m.npm ASC
         """)
     List<AnggotaKelompok> findByKelompokIdsWithMahasiswa(@Param("kelompokIds") Collection<Integer> kelompokIds);
+
+    @Query("""
+        SELECT ak FROM AnggotaKelompok ak
+        JOIN FETCH ak.mahasiswa m
+        JOIN FETCH ak.kelompok kel
+        JOIN FETCH ak.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE m.npm IN :npms AND mkb.semesterAkademik = :semester
+        """)
+    List<AnggotaKelompok> findByMahasiswaNpmInAndSemesterWithDetails(
+        @Param("npms") Collection<String> npms,
+        @Param("semester") String semester
+    );
 }

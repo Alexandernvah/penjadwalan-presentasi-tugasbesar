@@ -56,4 +56,34 @@ public interface PesertaKelasRepository extends JpaRepository<PesertaKelas, Inte
     boolean existsByMahasiswa_Npm(String npm);
 
     boolean existsByKelas_IdKelas(Integer idKelas);
+
+    @Query("""
+        SELECT pk FROM PesertaKelas pk
+        JOIN FETCH pk.mahasiswa m
+        JOIN FETCH pk.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE mkb.semesterAkademik = :semester
+        ORDER BY m.npm ASC
+        """)
+    List<PesertaKelas> findBySemesterWithDetails(@Param("semester") String semester);
+
+    @Query("""
+        SELECT pk FROM PesertaKelas pk
+        JOIN FETCH pk.mahasiswa m
+        JOIN FETCH pk.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE m.npm IN :npms AND mkb.semesterAkademik = :semester
+        """)
+    List<PesertaKelas> findByNpmInAndSemesterWithDetails(
+        @Param("npms") Collection<String> npms,
+        @Param("semester") String semester
+    );
+
+    @Query("""
+        SELECT COUNT(DISTINCT pk.mahasiswa.npm) FROM PesertaKelas pk
+        WHERE pk.kelas.mataKuliahBuka.semesterAkademik = :semester
+        """)
+    long countMahasiswaBySemester(@Param("semester") String semester);
 }

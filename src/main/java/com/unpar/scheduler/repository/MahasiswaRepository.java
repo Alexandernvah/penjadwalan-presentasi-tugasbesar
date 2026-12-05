@@ -4,6 +4,8 @@ import com.unpar.scheduler.model.entity.Mahasiswa;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -31,4 +33,54 @@ public interface MahasiswaRepository extends JpaRepository<Mahasiswa, String> {
 
     @Query("SELECT m FROM Mahasiswa m JOIN FETCH m.akun WHERE TRIM(m.npm) = :npm")
     Optional<Mahasiswa> findByIdWithAkun(@Param("npm") String npm);
+
+    // Pencarian mahasiswa untuk halaman Peserta Kelas admin. :pola sudah huruf kecil dan berbentuk %kata%.
+    @Query(value = """
+        SELECT m FROM Mahasiswa m
+        WHERE (LOWER(m.npm) LIKE :pola OR LOWER(m.nama) LIKE :pola)
+        ORDER BY m.npm ASC
+        """,
+        countQuery = """
+        SELECT COUNT(m) FROM Mahasiswa m
+        WHERE (LOWER(m.npm) LIKE :pola OR LOWER(m.nama) LIKE :pola)
+        """)
+    Page<Mahasiswa> cariUntukPeserta(@Param("pola") String pola, Pageable pageable);
+
+    @Query(value = """
+        SELECT m FROM Mahasiswa m
+        WHERE (LOWER(m.npm) LIKE :pola OR LOWER(m.nama) LIKE :pola)
+          AND EXISTS (SELECT 1 FROM PesertaKelas pk
+                      WHERE pk.mahasiswa = m AND pk.kelas.mataKuliahBuka.semesterAkademik = :semester)
+        ORDER BY m.npm ASC
+        """,
+        countQuery = """
+        SELECT COUNT(m) FROM Mahasiswa m
+        WHERE (LOWER(m.npm) LIKE :pola OR LOWER(m.nama) LIKE :pola)
+          AND EXISTS (SELECT 1 FROM PesertaKelas pk
+                      WHERE pk.mahasiswa = m AND pk.kelas.mataKuliahBuka.semesterAkademik = :semester)
+        """)
+    Page<Mahasiswa> cariSudahMengisiKelas(
+        @Param("pola") String pola,
+        @Param("semester") String semester,
+        Pageable pageable
+    );
+
+    @Query(value = """
+        SELECT m FROM Mahasiswa m
+        WHERE (LOWER(m.npm) LIKE :pola OR LOWER(m.nama) LIKE :pola)
+          AND NOT EXISTS (SELECT 1 FROM PesertaKelas pk
+                          WHERE pk.mahasiswa = m AND pk.kelas.mataKuliahBuka.semesterAkademik = :semester)
+        ORDER BY m.npm ASC
+        """,
+        countQuery = """
+        SELECT COUNT(m) FROM Mahasiswa m
+        WHERE (LOWER(m.npm) LIKE :pola OR LOWER(m.nama) LIKE :pola)
+          AND NOT EXISTS (SELECT 1 FROM PesertaKelas pk
+                          WHERE pk.mahasiswa = m AND pk.kelas.mataKuliahBuka.semesterAkademik = :semester)
+        """)
+    Page<Mahasiswa> cariBelumMengisiKelas(
+        @Param("pola") String pola,
+        @Param("semester") String semester,
+        Pageable pageable
+    );
 }

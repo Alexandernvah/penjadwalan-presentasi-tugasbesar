@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Peserta Kelas Admin - Sistem Penjadwalan Presentasi Tugas Besar UNPAR">
+  <title>Peserta Kelas - Informatika UNPAR</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/dosen.css">
+  <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body data-required-role="ADMIN">
+  <main class="dosen-content" id="main-content">
+    <div class="adm-page-header">
+      <h1 class="adm-page-title">Peserta Kelas</h1>
+
+      <div class="adm-header-controls">
+        <label for="filter-semester" class="adm-header-control-label">Semester</label>
+        <select id="filter-semester" class="adm-select adm-semester-select"></select>
+      </div>
+    </div>
+
+    <div id="page-banner" class="adm-banner"></div>
+
+    <div class="adm-tabs" role="tablist" aria-label="Tampilan Peserta Kelas">
+      <button type="button" class="adm-tab-btn active" role="tab" id="tab-btn-mahasiswa" data-tab="mahasiswa" aria-selected="true" aria-controls="panel-mahasiswa">
+        Per Mahasiswa
+      </button>
+      <button type="button" class="adm-tab-btn" role="tab" id="tab-btn-kelas" data-tab="kelas" aria-selected="false" aria-controls="panel-kelas">
+        Per Kelas
+      </button>
+    </div>
+
+    <section id="panel-mahasiswa" class="adm-card" role="tabpanel" aria-labelledby="tab-btn-mahasiswa">
+      <div class="adm-card-header">
+        <div class="adm-card-heading">
+          <h2 class="adm-card-title">Pilihan Mata Kuliah Mahasiswa</h2>
+          <p class="adm-card-subtitle">Mahasiswa hanya dapat menyimpan pilihan sekali. Jika ada kesalahan, reset pilihannya di sini agar mahasiswa dapat mengisi ulang.</p>
+          <p class="adm-card-subtitle" id="mahasiswa-summary" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="adm-toolbar">
+        <div class="adm-search-box">
+          <span class="adm-search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </span>
+          <label for="mahasiswa-search" class="adm-sr-only">Cari mahasiswa</label>
+          <input type="text" id="mahasiswa-search" class="adm-input adm-search-input" placeholder="Cari NPM atau nama mahasiswa...">
+          <button type="button" id="mahasiswa-search-clear" class="adm-search-clear hidden" aria-label="Hapus pencarian">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="adm-toolbar-filters">
+          <label for="mahasiswa-status" class="adm-sr-only">Status pengisian</label>
+          <select id="mahasiswa-status" class="adm-select adm-filter-select">
+            <option value="semua">Semua mahasiswa</option>
+            <option value="sudah">Sudah mengisi</option>
+            <option value="belum">Belum mengisi</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="adm-table-wrap">
+        <table class="adm-table adm-peserta-table">
+          <thead>
+            <tr>
+              <th scope="col">NPM</th>
+              <th scope="col">Nama</th>
+              <th scope="col">Status</th>
+              <th scope="col">Mata Kuliah &amp; Kelas</th>
+              <th scope="col">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="mahasiswa-tbody"></tbody>
+        </table>
+      </div>
+      <div id="mahasiswa-pagination" class="adm-pagination" hidden></div>
+    </section>
+
+    <section id="panel-kelas" class="adm-card hidden" role="tabpanel" aria-labelledby="tab-btn-kelas">
+      <div class="adm-card-header">
+        <div class="adm-card-heading">
+          <h2 class="adm-card-title">Peserta per Kelas</h2>
+          <p class="adm-card-subtitle" id="kelas-summary" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="adm-toolbar">
+        <div class="adm-search-box">
+          <span class="adm-search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </span>
+          <label for="kelas-search" class="adm-sr-only">Cari kelas atau peserta</label>
+          <input type="text" id="kelas-search" class="adm-input adm-search-input" placeholder="Cari mata kuliah, kelas, atau peserta...">
+          <button type="button" id="kelas-search-clear" class="adm-search-clear hidden" aria-label="Hapus pencarian">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="adm-toolbar-filters">
+          <button type="button" id="kelas-open-all" class="adm-btn adm-btn-outline adm-btn-sm">Buka semua</button>
+          <button type="button" id="kelas-close-all" class="adm-btn adm-btn-outline adm-btn-sm">Tutup semua</button>
+        </div>
+      </div>
+
+      <div id="kelas-list" class="adm-peserta-kelas-list"></div>
+    </section>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth-guard.js"></script>
+  <script src="../js/admin-common.js"></script>
+  <script src="../js/admin-peserta-kelas.js"></script>
+</body>
+</html>
