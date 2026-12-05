@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
@@ -32,19 +31,16 @@ public class JadwalMengawasController {
     }
 
     @GetMapping
-    public ResponseEntity<JadwalMengawasResponseDTO> getJadwalMengawas(
-        @RequestParam(name = "dosenId", required = false) String dosenId
-    ) {
-        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn(dosenId);
+    public ResponseEntity<JadwalMengawasResponseDTO> getJadwalMengawas() {
+        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
         return ResponseEntity.ok(jadwalMengawasService.getJadwalMengawas(resolvedDosenId));
     }
 
     @PostMapping
     public ResponseEntity<JadwalMengawasActionResponseDTO> pilihJadwalMengawas(
-        @RequestParam(name = "dosenId", required = false) String dosenId,
         @RequestBody(required = false) PilihMengawasRequestDTO request
     ) {
-        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn(dosenId);
+        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
         JadwalMengawasActionResponseDTO response = jadwalMengawasService.pilihJadwalMengawas(resolvedDosenId, request);
         if (response.conflict()) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
@@ -54,20 +50,18 @@ public class JadwalMengawasController {
 
     @DeleteMapping("/{idUjian}")
     public ResponseEntity<JadwalMengawasActionResponseDTO> batalkanJadwalMengawas(
-        @PathVariable("idUjian") Integer idUjian,
-        @RequestParam(name = "dosenId", required = false) String dosenId
+        @PathVariable("idUjian") Integer idUjian
     ) {
-        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn(dosenId);
+        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
         JadwalMengawasActionResponseDTO response = jadwalMengawasService.batalkanJadwalMengawas(resolvedDosenId, idUjian);
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/pindah")
     public ResponseEntity<JadwalMengawasActionResponseDTO> pindahJadwalMengawas(
-        @RequestParam(name = "dosenId", required = false) String dosenId,
         @RequestBody(required = false) PindahMengawasRequestDTO request
     ) {
-        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn(dosenId);
+        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
         JadwalMengawasActionResponseDTO response = jadwalMengawasService.pindahJadwalMengawas(resolvedDosenId, request);
         if (response.conflict()) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(response);

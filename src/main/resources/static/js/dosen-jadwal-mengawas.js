@@ -191,11 +191,6 @@
     return headers;
   }
 
-  function getDosenQueryParam() {
-    const authNidn = localStorage.getItem('auth_id');
-    return authNidn ? '?dosenId=' + encodeURIComponent(authNidn) : '';
-  }
-
   function getCurrentLecturerNidn() {
     const authNidn = localStorage.getItem('auth_id');
     if (authNidn) return String(authNidn).trim();
@@ -1047,7 +1042,7 @@
 
   async function submitPilihMengawas(idUjian, override) {
     try {
-      const response = await fetch('/api/dosen/jadwal-mengawas' + getDosenQueryParam(), {
+      const response = await fetch('/api/dosen/jadwal-mengawas', {
         method: 'POST',
         credentials: 'include',
         headers: buildAuthHeaders(),
@@ -1093,7 +1088,7 @@
     };
 
     try {
-      const response = await fetch('/api/dosen/jadwal-mengawas/pindah' + getDosenQueryParam(), {
+      const response = await fetch('/api/dosen/jadwal-mengawas/pindah', {
         method: 'POST',
         credentials: 'include',
         headers: buildAuthHeaders(),
@@ -1133,7 +1128,7 @@
     if (!state.pendingCancelExam) return;
     const idUjian = state.pendingCancelExam.idUjian;
     try {
-      const response = await fetch('/api/dosen/jadwal-mengawas/' + encodeURIComponent(idUjian) + getDosenQueryParam(), {
+      const response = await fetch('/api/dosen/jadwal-mengawas/' + encodeURIComponent(idUjian), {
         method: 'DELETE',
         credentials: 'include',
         headers: buildAuthHeaders()
@@ -1255,7 +1250,7 @@
 
   async function loadJadwalMengawas() {
     try {
-      const response = await fetch('/api/dosen/jadwal-mengawas' + getDosenQueryParam(), {
+      const response = await fetch('/api/dosen/jadwal-mengawas', {
         method: 'GET',
         credentials: 'include',
         headers: buildAuthHeaders()

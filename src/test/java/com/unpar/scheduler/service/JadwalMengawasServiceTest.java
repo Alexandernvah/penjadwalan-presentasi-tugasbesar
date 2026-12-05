@@ -1,5 +1,6 @@
 package com.unpar.scheduler.service;
 
+import com.unpar.scheduler.config.AuthenticatedUserPrincipal;
 import com.unpar.scheduler.controller.JadwalMengawasController;
 import com.unpar.scheduler.dto.jadwalmengawas.JadwalMengawasActionResponseDTO;
 import com.unpar.scheduler.dto.jadwalmengawas.JadwalMengawasResponseDTO;
@@ -23,6 +24,7 @@ import com.unpar.scheduler.repository.KuliahRepository;
 import com.unpar.scheduler.repository.PengawasUjianRepository;
 import com.unpar.scheduler.repository.PresentasiRepository;
 import com.unpar.scheduler.repository.UjianRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,6 +33,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -41,6 +45,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -95,6 +100,19 @@ class JadwalMengawasServiceTest {
     private Ujian ujianJarkomUts;
     private Ujian ujianPboUtsConflict;
     private Ujian ujianRplUasFree;
+
+    // Controller mengambil identitas dosen dari sesi login, bukan dari parameter request.
+    private void loginSebagaiDosen(String nidn) {
+        AuthenticatedUserPrincipal principal = new AuthenticatedUserPrincipal(nidn, nidn, "Dosen " + nidn, null, "DOSEN");
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken(principal, null, List.of())
+        );
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
 
     @BeforeEach
     void setUp() {
@@ -158,7 +176,7 @@ class JadwalMengawasServiceTest {
 
     @Test
     void listSemesterExamsIdentifiesMultiProctorsAndConflictFlags() {
-        when(kelasRepository.findLatestSemesterByLecturer(NIDN_BUDI)).thenReturn(Optional.of(SEMESTER));
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(SEMESTER));
         when(ujianRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(List.of(
             ujianAsdUts, ujianPboUtsConflict, ujianJarkomUts, ujianAsdLabUas, ujianRplUasFree
         ));
@@ -216,6 +234,28 @@ class JadwalMengawasServiceTest {
     }
 
     @Test
+    void noActiveSemesterYieldsEmptyResponseInsteadOfSampleSemester() {
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.empty());
+
+        JadwalMengawasResponseDTO response = service.getJadwalMengawas(NIDN_BUDI);
+
+        assertEquals("Semester Belum Tersedia", response.semesterLabel());
+        assertNull(response.semesterCode());
+        assertTrue(response.myProctoringList().isEmpty());
+        assertTrue(response.semesterExams().isEmpty());
+        assertTrue(response.availableLecturers().isEmpty());
+    }
+
+    @Test
+    void blankNidnIsRejectedInsteadOfFallingBackToDefaultLecturer() {
+        DosenException blank = assertThrows(DosenException.class, () -> service.getJadwalMengawas("  "));
+        DosenException missing = assertThrows(DosenException.class, () -> service.getJadwalMengawas(null));
+
+        assertEquals(HttpStatus.BAD_REQUEST, blank.getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, missing.getStatus());
+    }
+
+    @Test
     void assignExamWithNoConflictSucceedsEvenWhenOtherProctorsAlreadyAssigned() {
         when(ujianRepository.findByIdWithDetails(40)).thenReturn(Optional.of(ujianAsdLabUas));
         when(dosenRepository.findByNomorIndukDosen(NIDN_BUDI)).thenReturn(Optional.of(dosenBudi));
@@ -226,8 +266,9 @@ class JadwalMengawasServiceTest {
         when(presentasiRepository.findByTanggalWithDetails(ujianAsdLabUas.getTanggal()))
             .thenReturn(Collections.emptyList());
 
+        loginSebagaiDosen(NIDN_BUDI);
         ResponseEntity<JadwalMengawasActionResponseDTO> httpRes = controller.pilihJadwalMengawas(
-            NIDN_BUDI, new PilihMengawasRequestDTO(40, false)
+            new PilihMengawasRequestDTO(40, false)
         );
 
         assertEquals(HttpStatus.OK, httpRes.getStatusCode());
@@ -264,8 +305,9 @@ class JadwalMengawasServiceTest {
             .thenReturn(List.of(presSelasa));
 
         // 1. override = false -> returns HTTP 409 Conflict with conflict details and does NOT save
+        loginSebagaiDosen(NIDN_BUDI);
         ResponseEntity<JadwalMengawasActionResponseDTO> conflictRes = controller.pilihJadwalMengawas(
-            NIDN_BUDI, new PilihMengawasRequestDTO(20, false)
+            new PilihMengawasRequestDTO(20, false)
         );
 
         assertEquals(HttpStatus.CONFLICT, conflictRes.getStatusCode());
@@ -278,7 +320,7 @@ class JadwalMengawasServiceTest {
 
         // 2. override = true -> saves record in pengawas_ujian and returns HTTP 200 OK
         ResponseEntity<JadwalMengawasActionResponseDTO> overrideRes = controller.pilihJadwalMengawas(
-            NIDN_BUDI, new PilihMengawasRequestDTO(20, true)
+            new PilihMengawasRequestDTO(20, true)
         );
 
         assertEquals(HttpStatus.OK, overrideRes.getStatusCode());

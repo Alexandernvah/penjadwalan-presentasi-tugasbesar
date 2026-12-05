@@ -12,8 +12,26 @@ import java.util.Optional;
 @Repository
 public interface KelasRepository extends JpaRepository<Kelas, Integer> {
 
-    @Query("SELECT DISTINCT k FROM Kelas k JOIN k.mataKuliahBuka mkb JOIN Kuliah kul ON kul.kelas.idKelas = k.idKelas WHERE kul.dosenPengajar.nomorIndukDosen = :nidn AND mkb.semesterAkademik = :semester")
-    List<Kelas> findClassesByLecturerAndSemester(@Param("nidn") String nidn, @Param("semester") String semester);
+    /**
+     * Kelas yang menjadi tanggung jawab seorang dosen pada satu semester: dosen pengajar kuliah, penanggung jawab
+     * (pemegang) kelas, atau koordinator mata kuliah. Penanggung jawab dan koordinator ikut dihitung supaya kelas
+     * tetap muncul sebelum jadwal kuliahnya diimport.
+     */
+    @Query("""
+        SELECT k FROM Kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        JOIN mkb.koordinator koord
+        LEFT JOIN k.penanggungJawab pj
+        WHERE mkb.semesterAkademik = :semester
+          AND (koord.nomorIndukDosen = :nidn
+               OR pj.nomorIndukDosen = :nidn
+               OR EXISTS (SELECT 1 FROM Kuliah kul
+                          WHERE kul.kelas.idKelas = k.idKelas
+                            AND kul.dosenPengajar.nomorIndukDosen = :nidn))
+        ORDER BY mk.idMatkul ASC, k.kodeKelas ASC
+        """)
+    List<Kelas> findKelasDosenPadaSemester(@Param("nidn") String nidn, @Param("semester") String semester);
 
     @Query("""
         SELECT k FROM Kelas k
@@ -24,14 +42,6 @@ public interface KelasRepository extends JpaRepository<Kelas, Integer> {
         WHERE k.idKelas = :idKelas
         """)
     Optional<Kelas> findByIdWithDetails(@Param("idKelas") Integer idKelas);
-
-    @Query("""
-        SELECT MAX(mkb.semesterAkademik) FROM Kelas k
-        JOIN k.mataKuliahBuka mkb
-        JOIN Kuliah kul ON kul.kelas.idKelas = k.idKelas
-        WHERE kul.dosenPengajar.nomorIndukDosen = :nidn
-        """)
-    Optional<String> findLatestSemesterByLecturer(@Param("nidn") String nidn);
 
     @Query("SELECT MAX(mkb.semesterAkademik) FROM MataKuliahBuka mkb")
     Optional<String> findLatestSemesterOverall();

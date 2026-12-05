@@ -123,14 +123,16 @@
   // Lecturer identity
   // ---------------------------------------------------------------------
   function applyLecturerIdentity(summary) {
-    const lecturerName = (summary && summary.namaDosen) ? summary.namaDosen : 'Dr. Budi Santoso';
-    const lecturerEmail = (summary && summary.email) ? summary.email : 'budi.santoso@unpar.ac.id';
+    // Nama dan email berasal dari server (summary atau sesi login); tidak ada nilai bawaan.
+    if (!summary) return;
 
-    if (topbarName) topbarName.textContent = lecturerName;
-    if (welcomeName) welcomeName.textContent = lecturerName;
-    if (dropdownName) dropdownName.textContent = lecturerName;
-    if (dropdownEmail) dropdownEmail.textContent = lecturerEmail;
-    if (semesterLabel && summary && summary.semesterAktif) {
+    if (summary.namaDosen) {
+      if (topbarName) topbarName.textContent = summary.namaDosen;
+      if (welcomeName) welcomeName.textContent = summary.namaDosen;
+      if (dropdownName) dropdownName.textContent = summary.namaDosen;
+    }
+    if (dropdownEmail && summary.email) dropdownEmail.textContent = summary.email;
+    if (semesterLabel && summary.semesterAktif) {
       semesterLabel.textContent = summary.semesterAktif;
     }
   }
@@ -154,7 +156,7 @@
     return item;
   }
 
-  function renderEmptyState() {
+  function renderEmptyState(message) {
     const box = el('div', 'db-empty-card');
 
     const iconChip = el('div', 'db-empty-icon');
@@ -162,7 +164,7 @@
     iconChip.appendChild(icon('calendar'));
     box.appendChild(iconChip);
 
-    box.appendChild(el('p', 'db-empty-message', 'Belum ada jadwal presentasi yang ditetapkan.'));
+    box.appendChild(el('p', 'db-empty-message', message || 'Belum ada jadwal presentasi yang ditetapkan.'));
 
     const cta = el('a', 'db-btn-primary-link');
     cta.href = 'penjadwalan.html';
@@ -173,12 +175,18 @@
     listPresentasi.appendChild(box);
   }
 
-  function renderPresentasiList(items) {
+  function renderPresentasiList(items, errorMessage) {
     if (!listPresentasi) return;
     clear(listPresentasi);
 
     if (countPill) {
       countPill.textContent = items.length + ' Terjadwal';
+    }
+
+    if (errorMessage) {
+      if (countPill) countPill.textContent = '-';
+      renderEmptyState(errorMessage);
+      return;
     }
 
     if (!items.length) {
@@ -289,25 +297,24 @@
   async function fetchJson(url) {
     const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
     if (!response.ok) {
-      throw new Error('Request gagal (' + response.status + ')');
+      let detail = '';
+      try { detail = (await response.json()).message || ''; } catch (e) { /* bukan JSON */ }
+      throw new Error(detail || ('Request gagal (' + response.status + ')'));
     }
     return response.json();
   }
 
   async function loadDashboardData() {
-    const authNidn = localStorage.getItem('auth_id');
-    const queryParam = authNidn ? '?dosenId=' + encodeURIComponent(authNidn) : '';
-
+    // Identitas dosen ditentukan server dari sesi login.
     const results = await Promise.allSettled([
-      fetchJson('/api/dosen/dashboard/summary' + queryParam),
-      fetchJson('/api/dosen/jadwal-pribadi' + queryParam)
+      fetchJson('/api/dosen/dashboard/summary'),
+      fetchJson('/api/dosen/jadwal-pribadi')
     ]);
 
     if (results[0].status === 'fulfilled') {
       applyLecturerIdentity(results[0].value);
     } else {
       console.error('Error fetching dashboard summary:', results[0].reason);
-      applyLecturerIdentity(null);
     }
 
     if (results[1].status === 'fulfilled') {
@@ -318,7 +325,7 @@
       renderPresentasiList(payload.jadwalPresentasi || []);
     } else {
       console.error('Error fetching jadwal presentasi:', results[1].reason);
-      renderPresentasiList([]);
+      renderPresentasiList([], 'Jadwal presentasi gagal dimuat. Muat ulang halaman untuk mencoba lagi.');
     }
   }
 

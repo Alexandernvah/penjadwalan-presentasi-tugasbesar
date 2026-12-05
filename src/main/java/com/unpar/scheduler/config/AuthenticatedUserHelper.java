@@ -7,20 +7,24 @@ import org.springframework.stereotype.Component;
 @Component
 public class AuthenticatedUserHelper {
 
-    public static String resolveDosenNidn(String requestedDosenId) {
-        if (requestedDosenId != null && !requestedDosenId.isBlank()) {
-            return requestedDosenId.trim();
+    /**
+     * NIDN dosen yang sedang login, selalu diambil dari token. Identitas tidak pernah diambil dari
+     * parameter request, supaya satu dosen tidak dapat membaca atau mengubah data dosen lain.
+     *
+     * @return NIDN, atau null bila tidak ada pengguna terautentikasi.
+     */
+    public static String resolveDosenNidn() {
+        AuthenticatedUserPrincipal principal = getCurrentPrincipal();
+        if (principal == null) {
+            return null;
         }
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof AuthenticatedUserPrincipal principal) {
-            if (principal.nidn() != null && !principal.nidn().isBlank()) {
-                return principal.nidn().trim();
-            }
-            if (principal.id() != null && !principal.id().isBlank()) {
-                return principal.id().trim();
-            }
+        if (principal.nidn() != null && !principal.nidn().isBlank()) {
+            return principal.nidn().trim();
         }
-        return requestedDosenId;
+        if (principal.id() != null && !principal.id().isBlank()) {
+            return principal.id().trim();
+        }
+        return null;
     }
 
     public static AuthenticatedUserPrincipal getCurrentPrincipal() {

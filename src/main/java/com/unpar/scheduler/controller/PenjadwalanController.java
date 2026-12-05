@@ -41,10 +41,8 @@ public class PenjadwalanController {
     }
 
     @GetMapping("/kelas")
-    public ResponseEntity<List<KelasPenjadwalanDTO>> getDaftarKelas(
-        @RequestParam(name = "dosenId", required = false) String dosenId
-    ) {
-        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn(dosenId);
+    public ResponseEntity<List<KelasPenjadwalanDTO>> getDaftarKelas() {
+        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
         List<KelasPenjadwalanDTO> kelasList = penjadwalanService.getDaftarKelasDosen(resolvedDosenId);
         return ResponseEntity.ok(kelasList);
     }
@@ -70,10 +68,9 @@ public class PenjadwalanController {
         @RequestParam(name = "mode", required = false, defaultValue = "REGULER") String mode,
         @RequestParam(name = "tanggalMulai", required = false)
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tanggalMulai,
-        @RequestParam(name = "dosenId", required = false) String dosenId,
         @RequestParam(name = "durasiMenit", required = false) Integer durasiMenit
     ) {
-        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn(dosenId);
+        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
         MatriksMingguanResponseDTO matriks = penjadwalanService.getMatriksMingguan(
             idKelas, idKelompok, mode, tanggalMulai, resolvedDosenId, durasiMenit
         );
@@ -86,10 +83,9 @@ public class PenjadwalanController {
         @RequestParam(name = "ruangan", required = false) String ruangan,
         @RequestParam(name = "tanggal", required = false)
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tanggal,
-        @RequestParam(name = "idKelompok", required = false) Integer idKelompok,
-        @RequestParam(name = "dosenId", required = false) String dosenId
+        @RequestParam(name = "idKelompok", required = false) Integer idKelompok
     ) {
-        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn(dosenId);
+        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
         MatriksPenjadwalanResponseDTO matriks = penjadwalanService.getMatriksHarian(
             idKelas, ruangan, tanggal, idKelompok, resolvedDosenId
         );

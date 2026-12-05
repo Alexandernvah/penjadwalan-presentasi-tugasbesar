@@ -4,8 +4,6 @@ import com.unpar.scheduler.dto.jadwalpribadi.JadwalPresentasiItemDTO;
 import com.unpar.scheduler.dto.jadwalpribadi.JadwalPribadiDosenResponseDTO;
 import com.unpar.scheduler.dto.jadwalpribadi.JadwalRutinItemDTO;
 import com.unpar.scheduler.dto.jadwalpribadi.JadwalUjianItemDTO;
-import com.unpar.scheduler.dto.penjadwalan.AnggotaPenjadwalanDTO;
-import com.unpar.scheduler.dto.penjadwalan.KelompokPenjadwalanDTO;
 import com.unpar.scheduler.model.entity.Akun;
 import com.unpar.scheduler.model.entity.AnggotaKelompok;
 import com.unpar.scheduler.model.entity.Dosen;
@@ -29,6 +27,7 @@ import com.unpar.scheduler.repository.PresentasiRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.http.HttpStatus;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -39,12 +38,10 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -67,8 +64,6 @@ class JadwalPribadiDosenServiceTest {
     private PresentasiRepository presentasiRepository;
     @Mock
     private AnggotaKelompokRepository anggotaKelompokRepository;
-    @Mock
-    private PenjadwalanService penjadwalanService;
 
     private JadwalPribadiDosenService service;
 
@@ -88,8 +83,7 @@ class JadwalPribadiDosenServiceTest {
             pesertaKelasRepository,
             pengawasUjianRepository,
             presentasiRepository,
-            anggotaKelompokRepository,
-            penjadwalanService
+            anggotaKelompokRepository
         );
 
         dosenBudi = new Dosen(NIDN, "Dr. Budi Santoso", new Akun());
@@ -102,7 +96,8 @@ class JadwalPribadiDosenServiceTest {
 
     private void stubLecturerWithClass() {
         when(dosenRepository.findByNomorIndukDosen(NIDN)).thenReturn(Optional.of(dosenBudi));
-        when(kelasRepository.findClassesByLecturerAndSemester(NIDN, SEMESTER)).thenReturn(List.of(kelasJarkom));
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(SEMESTER));
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN, SEMESTER)).thenReturn(List.of(kelasJarkom));
         when(kuliahRepository.findByKelas_IdKelasAndDosenPengajar_NomorIndukDosen(102, NIDN)).thenReturn(List.of(
             new Kuliah(1, kelasJarkom, dosenBudi, (short) 5, LocalTime.of(13, 0), LocalTime.of(15, 0), "Ruang 9013", "KULIAH"),
             new Kuliah(2, kelasJarkom, dosenBudi, (short) 1, LocalTime.of(13, 0), LocalTime.of(15, 0), "Ruang 9013", "KULIAH"),
@@ -215,75 +210,100 @@ class JadwalPribadiDosenServiceTest {
     }
 
     @Test
-    void unknownLecturerFallsBackToSampleDataWithAllSections() {
+    void unknownLecturerIsNotFoundInsteadOfSampleData() {
         when(dosenRepository.findByNomorIndukDosen(NIDN)).thenReturn(Optional.empty());
-        when(penjadwalanService.getKelompokByKelas(eq(102))).thenReturn(Collections.emptyList());
-        when(penjadwalanService.getKelompokByKelas(eq(101))).thenReturn(Collections.emptyList());
 
-        JadwalPribadiDosenResponseDTO response = service.getJadwalPribadi(null);
+        DosenException ex = assertThrows(DosenException.class, () -> service.getJadwalPribadi(NIDN));
 
-        assertFalse(response.jadwalRutin().isEmpty());
-        JadwalRutinItemDTO jarkom = response.jadwalRutin().get(0);
-        assertEquals("IF3130", jarkom.kodeMatkul());
-        assertEquals("Kelas B", jarkom.namaKelas());
-        assertEquals("Senin, Rabu, Jumat (13:00 - 15:00)", jarkom.jadwalRingkas());
-        assertEquals(24, jarkom.jumlahMahasiswa());
-        assertEquals(24, jarkom.daftarMahasiswa().size());
-        assertTrue(jarkom.daftarMahasiswa().get(0).npm().compareTo(jarkom.daftarMahasiswa().get(1).npm()) < 0);
-        assertFalse(response.jadwalUjian().isEmpty());
-        assertEquals("UTS", response.jadwalUjian().get(0).jenisUjian());
-        assertEquals(1, response.jadwalPresentasi().size());
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
     }
 
     @Test
-    void fallbackModeShowsPresentationsScheduledThroughPenjadwalan() {
-        when(dosenRepository.findByNomorIndukDosen(NIDN)).thenReturn(Optional.empty());
-        when(penjadwalanService.getKelompokByKelas(102)).thenReturn(List.of(
-            new KelompokPenjadwalanDTO(
-                2, 2, 2, "Perancangan Topologi Jaringan Kampus", 4, 30, true, 901,
-                "Rabu", "2026-10-07", "13:00", "13:30", "Ruang 9122", null,
-                List.of(
-                    new AnggotaPenjadwalanDTO("6182101002", "Nurul Hidayah", false),
-                    new AnggotaPenjadwalanDTO("6182101001", "Andi Saputra", true)
-                )
-            ),
-            new KelompokPenjadwalanDTO(
-                3, 3, 3, "Analisis Kinerja Protokol Routing OSPF", 5, 30, false, null,
-                null, null, null, null, null, null, Collections.emptyList()
-            )
-        ));
-        when(penjadwalanService.getKelompokByKelas(101)).thenReturn(Collections.emptyList());
+    void blankNidnIsRejectedWithoutTouchingTheDatabase() {
+        DosenException blank = assertThrows(DosenException.class, () -> service.getJadwalPribadi(" "));
+        DosenException missing = assertThrows(DosenException.class, () -> service.getJadwalPribadi(null));
 
-        List<JadwalPresentasiItemDTO> list = service.getJadwalPribadi(NIDN).jadwalPresentasi();
-
-        assertEquals(1, list.size());
-        JadwalPresentasiItemDTO item = list.get(0);
-        assertEquals(901, item.idPresentasi());
-        assertEquals("2026-10-07", item.tanggal());
-        assertEquals("IF3130", item.kodeMatkul());
-        assertEquals("Kelompok 2", item.namaKelompok());
-        assertNotNull(item.anggotaKelompok());
-        assertEquals("6182101001", item.anggotaKelompok().get(0).npm());
+        assertEquals(HttpStatus.BAD_REQUEST, blank.getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, missing.getStatus());
+        verifyNoInteractions(dosenRepository, kelasRepository, kuliahRepository, pesertaKelasRepository,
+            pengawasUjianRepository, presentasiRepository, anggotaKelompokRepository);
     }
 
     @Test
-    void lecturerWithoutClassesFallsBackToSampleData() {
+    void noSemesterYieldsEmptySchedulesInsteadOfSampleData() {
         when(dosenRepository.findByNomorIndukDosen(NIDN)).thenReturn(Optional.of(dosenBudi));
-        when(kelasRepository.findClassesByLecturerAndSemester(NIDN, SEMESTER)).thenReturn(Collections.emptyList());
-        when(penjadwalanService.getKelompokByKelas(anyInt())).thenReturn(Collections.emptyList());
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.empty());
 
         JadwalPribadiDosenResponseDTO response = service.getJadwalPribadi(NIDN);
 
-        assertEquals(2, response.jadwalRutin().size());
-        assertEquals(3, response.jadwalUjian().size());
-        assertEquals("Semester Ganjil 2025/2026", response.semesterAktif());
+        assertEquals("Semester Belum Tersedia", response.semesterAktif());
+        assertTrue(response.jadwalRutin().isEmpty());
+        assertTrue(response.jadwalUjian().isEmpty());
+        assertTrue(response.jadwalPresentasi().isEmpty());
     }
 
     @Test
-    void activeSemesterIsResolvedFromDatabaseAndFormattedAsLabel() {
+    void lecturerWithoutClassesHasNoRoutineButStillSeesExamSupervision() {
         when(dosenRepository.findByNomorIndukDosen(NIDN)).thenReturn(Optional.of(dosenBudi));
-        when(kelasRepository.findLatestSemesterByLecturer(NIDN)).thenReturn(Optional.of("26271"));
-        when(kelasRepository.findClassesByLecturerAndSemester(NIDN, "26271")).thenReturn(List.of(kelasJarkom));
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(SEMESTER));
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN, SEMESTER)).thenReturn(Collections.emptyList());
+        Ujian uts = new Ujian(1, mkbJarkom, "UTS", LocalDate.of(2025, 10, 20),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9012");
+        when(pengawasUjianRepository.findByDosenAndSemesterWithDetails(NIDN, SEMESTER))
+            .thenReturn(List.of(new PengawasUjian(uts, dosenBudi)));
+
+        JadwalPribadiDosenResponseDTO response = service.getJadwalPribadi(NIDN);
+
+        assertTrue(response.jadwalRutin().isEmpty());
+        assertTrue(response.jadwalPresentasi().isEmpty());
+        assertEquals(1, response.jadwalUjian().size());
+        assertEquals("UTS", response.jadwalUjian().get(0).jenisUjian());
+        verifyNoInteractions(pesertaKelasRepository, presentasiRepository);
+    }
+
+    @Test
+    void responsibleLecturerWhoDoesNotTeachSeesTheClassSchedule() {
+        when(dosenRepository.findByNomorIndukDosen(NIDN)).thenReturn(Optional.of(dosenBudi));
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(SEMESTER));
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN, SEMESTER)).thenReturn(List.of(kelasJarkom));
+        Dosen pengajar = new Dosen("1980010101", "Dr. Hendra", new Akun());
+        when(kuliahRepository.findByKelas_IdKelasAndDosenPengajar_NomorIndukDosen(102, NIDN)).thenReturn(Collections.emptyList());
+        when(kuliahRepository.findByKelas_IdKelas(102)).thenReturn(List.of(
+            new Kuliah(9, kelasJarkom, pengajar, (short) 2, LocalTime.of(9, 0), LocalTime.of(11, 0), "Ruang 9121", "KULIAH")
+        ));
+        when(pesertaKelasRepository.findByKelasIdsWithMahasiswa(anyCollection())).thenReturn(Collections.emptyList());
+        when(pengawasUjianRepository.findByDosenAndSemesterWithDetails(NIDN, SEMESTER)).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findByKelasIdsWithDetails(anyCollection())).thenReturn(Collections.emptyList());
+
+        JadwalRutinItemDTO rutin = service.getJadwalPribadi(NIDN).jadwalRutin().get(0);
+
+        assertEquals("Selasa (09:00 - 11:00)", rutin.jadwalRingkas());
+        assertEquals("Ruang 9121", rutin.ruangan());
+    }
+
+    @Test
+    void classWithoutScheduleShowsPlaceholderTextInsteadOfInventedTimes() {
+        when(dosenRepository.findByNomorIndukDosen(NIDN)).thenReturn(Optional.of(dosenBudi));
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(SEMESTER));
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN, SEMESTER)).thenReturn(List.of(kelasJarkom));
+        when(kuliahRepository.findByKelas_IdKelasAndDosenPengajar_NomorIndukDosen(102, NIDN)).thenReturn(Collections.emptyList());
+        when(kuliahRepository.findByKelas_IdKelas(102)).thenReturn(Collections.emptyList());
+        when(pesertaKelasRepository.findByKelasIdsWithMahasiswa(anyCollection())).thenReturn(Collections.emptyList());
+        when(pengawasUjianRepository.findByDosenAndSemesterWithDetails(NIDN, SEMESTER)).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findByKelasIdsWithDetails(anyCollection())).thenReturn(Collections.emptyList());
+
+        JadwalRutinItemDTO rutin = service.getJadwalPribadi(NIDN).jadwalRutin().get(0);
+
+        assertEquals("Jadwal belum ditetapkan", rutin.jadwalRingkas());
+        assertEquals("-", rutin.ruangan());
+        assertEquals(0, rutin.jumlahMahasiswa());
+    }
+
+    @Test
+    void activeSemesterIsResolvedFromLatestSemesterOverallAndFormattedAsLabel() {
+        when(dosenRepository.findByNomorIndukDosen(NIDN)).thenReturn(Optional.of(dosenBudi));
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of("26271"));
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN, "26271")).thenReturn(List.of(kelasJarkom));
         when(kuliahRepository.findByKelas_IdKelasAndDosenPengajar_NomorIndukDosen(102, NIDN)).thenReturn(Collections.emptyList());
         when(pesertaKelasRepository.findByKelasIdsWithMahasiswa(anyCollection())).thenReturn(Collections.emptyList());
         when(pengawasUjianRepository.findByDosenAndSemesterWithDetails(NIDN, "26271")).thenReturn(Collections.emptyList());

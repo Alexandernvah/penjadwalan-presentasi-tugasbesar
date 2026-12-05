@@ -1,5 +1,6 @@
 package com.unpar.scheduler.service;
 
+import com.unpar.scheduler.config.AuthenticatedUserHelper;
 import com.unpar.scheduler.dto.dashboard.DosenDashboardSummaryDTO;
 import com.unpar.scheduler.dto.dashboard.MataKuliahAjarItemDTO;
 import com.unpar.scheduler.dto.kelompok.AnggotaItemDTO;
@@ -42,6 +43,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -54,23 +56,20 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 @Transactional
 public class PenjadwalanService {
 
-    private static final String DEFAULT_NIDN = "1975031501";
-    private static final String DEFAULT_DOSEN_NAME = "Dr. Budi Santoso";
-    private static final String DEFAULT_DOSEN_EMAIL = "budi.santoso@unpar.ac.id";
-    private static final String DEFAULT_RUANGAN = "Ruang 9122";
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DOT_TIME_FMT = DateTimeFormatter.ofPattern("HH.mm");
 
-    private static final LocalDate DEFAULT_REGULER_MONDAY = LocalDate.of(2026, 10, 5);
-    private static final LocalDate DEFAULT_UTS_MONDAY = LocalDate.of(2026, 10, 19);
-    private static final LocalDate DEFAULT_UAS_MONDAY = LocalDate.of(2026, 12, 7);
+    // Rentang matriks penjadwalan: Senin - Jumat, mulai pukul 07:00.
+    private static final int GRID_JUMLAH_HARI = 5;
+    private static final int GRID_JAM_MULAI = 7;
+    private static final int GRID_JUMLAH_JAM_MINGGUAN = 11;
+    private static final int GRID_JAM_AKHIR_HARIAN = 17;
+    private static final int DURASI_DEFAULT_MENIT = 30;
 
     private final DosenDashboardService dosenDashboardService;
     private final KelasRepository kelasRepository;
@@ -81,10 +80,6 @@ public class PenjadwalanService {
     private final UjianRepository ujianRepository;
     private final PengawasUjianRepository pengawasUjianRepository;
     private final PresentasiRepository presentasiRepository;
-
-    // Fallback in-memory presentation store when database tables are unseeded
-    private final Map<Integer, PresentasiTerjadwalDTO> fallbackPresentasiById = new ConcurrentHashMap<>();
-    private final AtomicInteger fallbackIdSequence = new AtomicInteger(900);
 
     public PenjadwalanService(
         DosenDashboardService dosenDashboardService,
@@ -121,16 +116,17 @@ public class PenjadwalanService {
     @Transactional(readOnly = true)
     public List<KelasPenjadwalanDTO> getDaftarKelasDosen(String dosenId) {
         DosenDashboardSummaryDTO summary = dosenDashboardService.getDashboardSummary(dosenId);
-        String namaDosen = summary.namaDosen() != null ? summary.namaDosen() : DEFAULT_DOSEN_NAME;
-        String emailDosen = summary.email() != null ? summary.email() : DEFAULT_DOSEN_EMAIL;
 
         Map<Integer, KelasPenjadwalanDTO> uniqueClasses = new LinkedHashMap<>();
         if (summary.mataKuliahAjar() != null) {
             for (MataKuliahAjarItemDTO item : summary.mataKuliahAjar()) {
-                if (item.idKelas() != null && !uniqueClasses.containsKey(item.idKelas())) {
-                    String ruangan = (item.ruangan() != null && !item.ruangan().isBlank() && !"-".equals(item.ruangan()))
-                        ? item.ruangan()
-                        : DEFAULT_RUANGAN;
+                if (item.idKelas() == null) {
+                    continue;
+                }
+                String ruangan = ruanganBermakna(item.ruangan());
+                KelasPenjadwalanDTO existing = uniqueClasses.get(item.idKelas());
+                // Ruangan diambil dari jadwal kuliah pertama yang punya ruangan; null bila belum ada jadwal kuliah.
+                if (existing == null || (existing.ruanganDefault() == null && ruangan != null)) {
                     uniqueClasses.put(item.idKelas(), new KelasPenjadwalanDTO(
                         item.idKelas(),
                         item.idMatkul(),
@@ -138,65 +134,49 @@ public class PenjadwalanService {
                         item.kodeKelas(),
                         item.sks(),
                         ruangan,
-                        namaDosen,
-                        emailDosen
+                        summary.namaDosen(),
+                        summary.email()
                     ));
                 }
             }
         }
 
-        if (uniqueClasses.isEmpty()) {
-            uniqueClasses.put(102, new KelasPenjadwalanDTO(
-                102, "IF3130", "Jaringan Komputer", "B", (short) 3, "Ruang 9122", namaDosen, emailDosen
-            ));
-            uniqueClasses.put(101, new KelasPenjadwalanDTO(
-                101, "IF2110", "Algoritma dan Struktur Data", "A", (short) 4, "Lab Komputer 1", namaDosen, emailDosen
-            ));
-        }
-
         return new ArrayList<>(uniqueClasses.values());
     }
 
+    /** Ruangan yang benar-benar terisi; null bila kosong atau hanya "-". */
+    private static String ruanganBermakna(String ruangan) {
+        if (ruangan == null || ruangan.isBlank() || "-".equals(ruangan.trim())) {
+            return null;
+        }
+        return ruangan.trim();
+    }
+
+    /** Daftar ruangan berasal dari ruangan yang sudah dipakai pada jadwal kuliah, ujian, dan presentasi. */
     @Transactional(readOnly = true)
     public List<RuanganOptionDTO> getDaftarRuangan() {
         Map<String, RuanganOptionDTO> rooms = new LinkedHashMap<>();
-
-        addStandardRoom(rooms, "Ruang 9122", "Ruang 9122 (Gedung 9 Lantai 1)", "Gedung 9");
-        addStandardRoom(rooms, "Ruang 9121", "Ruang 9121 (Gedung 9 Lantai 1)", "Gedung 9");
-        addStandardRoom(rooms, "Lab Komputer 1", "Lab Komputer 1 (Gedung 9 Lantai 2)", "Gedung 9");
-        addStandardRoom(rooms, "Lab Komputer 2", "Lab Komputer 2 (Gedung 9 Lantai 2)", "Gedung 9");
-        addStandardRoom(rooms, "Lab Jaringan 9015", "Lab Jaringan 9015 (Gedung 9 Dasar)", "Gedung 9");
-
-        try {
-            for (String r : kuliahRepository.findDistinctRuangan()) {
-                addDynamicRoom(rooms, r);
-            }
-            for (String r : ujianRepository.findDistinctRuangan()) {
-                addDynamicRoom(rooms, r);
-            }
-            for (String r : presentasiRepository.findDistinctRuangan()) {
-                addDynamicRoom(rooms, r);
-            }
-        } catch (Exception ignored) {
-            // Keep standard rooms if DB query fails
+        for (String r : kuliahRepository.findDistinctRuangan()) {
+            addRuangan(rooms, r);
+        }
+        for (String r : ujianRepository.findDistinctRuangan()) {
+            addRuangan(rooms, r);
+        }
+        for (String r : presentasiRepository.findDistinctRuangan()) {
+            addRuangan(rooms, r);
         }
 
-        return new ArrayList<>(rooms.values());
+        List<RuanganOptionDTO> result = new ArrayList<>(rooms.values());
+        result.sort(Comparator.comparing(RuanganOptionDTO::kodeRuangan, String.CASE_INSENSITIVE_ORDER));
+        return result;
     }
 
-    private void addStandardRoom(Map<String, RuanganOptionDTO> map, String kode, String label, String gedung) {
-        map.put(kode.toLowerCase(), new RuanganOptionDTO(kode, label, gedung));
-    }
-
-    private void addDynamicRoom(Map<String, RuanganOptionDTO> map, String rawRoom) {
-        if (rawRoom == null || rawRoom.isBlank() || "-".equals(rawRoom.trim())) {
+    private void addRuangan(Map<String, RuanganOptionDTO> map, String rawRoom) {
+        String clean = ruanganBermakna(rawRoom);
+        if (clean == null) {
             return;
         }
-        String clean = rawRoom.trim();
-        String key = clean.toLowerCase();
-        if (!map.containsKey(key)) {
-            map.put(key, new RuanganOptionDTO(clean, clean, "Gedung Perkuliahan"));
-        }
+        map.putIfAbsent(clean.toLowerCase(), new RuanganOptionDTO(clean, clean, null));
     }
 
     @Transactional(readOnly = true)
@@ -207,7 +187,7 @@ public class PenjadwalanService {
 
         List<Kelompok> kelompokEntities = kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(idKelas);
         if (kelompokEntities.isEmpty()) {
-            return getFallbackKelompokByKelas(idKelas);
+            return Collections.emptyList();
         }
 
         // Batch fetch all members and presentations for this class (zero N+1 queries)
@@ -244,7 +224,7 @@ public class PenjadwalanService {
             if (pres != null) {
                 int durasi = (kel.getDurasiPresentasi() != null && kel.getDurasiPresentasi() > 0)
                     ? kel.getDurasiPresentasi().intValue()
-                    : computeDurationMinutes(pres.getJamMulai(), pres.getJamSelesai(), 30);
+                    : computeDurationMinutes(pres.getJamMulai(), pres.getJamSelesai(), DURASI_DEFAULT_MENIT);
                 result.add(new KelompokPenjadwalanDTO(
                     idKel,
                     nomor,
@@ -336,13 +316,18 @@ public class PenjadwalanService {
         String dosenId,
         Integer requestedDurasiMenit
     ) {
-        Integer targetKelas = idKelas != null ? idKelas : 102;
+        if (idKelas == null) {
+            throw DosenException.badRequest("Kelas wajib dipilih.");
+        }
+        Integer targetKelas = idKelas;
         String normalizedMode = normalizeMode(mode);
-        LocalDate monday = resolveWeekMonday(normalizedMode, tanggalMulai);
-        LocalDate friday = monday.plusDays(4);
+        Kelas kelas = kelasRepository.findByIdWithDetails(targetKelas)
+            .orElseThrow(() -> DosenException.notFound("Kelas tidak ditemukan."));
+        LocalDate monday = resolveWeekMonday(normalizedMode, tanggalMulai, kelas);
+        LocalDate friday = monday.plusDays(GRID_JUMLAH_HARI - 1);
 
-        List<HariMingguanDTO> hariList = new ArrayList<>(5);
-        for (int i = 0; i < 5; i++) {
+        List<HariMingguanDTO> hariList = new ArrayList<>(GRID_JUMLAH_HARI);
+        for (int i = 0; i < GRID_JUMLAH_HARI; i++) {
             LocalDate d = monday.plusDays(i);
             String namaHari = resolveHariIndonesia(i + 1);
             String labelSingkat = formatDayMonthShortIndo(d);
@@ -359,17 +344,8 @@ public class PenjadwalanService {
         String prevMonday = monday.minusWeeks(1).toString();
         String nextMonday = monday.plusWeeks(1).toString();
 
-        Optional<Kelas> dbKelasOpt = kelasRepository.findByIdWithDetails(targetKelas);
         List<Kelompok> dbKelompokList = kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(targetKelas);
 
-        if (dbKelasOpt.isEmpty() && dbKelompokList.isEmpty()) {
-            return buildFallbackMatriksMingguan(
-                targetKelas, idKelompok, normalizedMode, monday, friday,
-                rentangLabel, prevMonday, nextMonday, hariList, requestedDurasiMenit
-            );
-        }
-
-        Kelas kelas = dbKelasOpt.orElse(null);
         Kelompok selectedKelompok = null;
         if (!dbKelompokList.isEmpty()) {
             if (idKelompok != null) {
@@ -385,12 +361,11 @@ public class PenjadwalanService {
             }
         }
 
-        Integer activeKelompokId = selectedKelompok != null
-            ? selectedKelompok.getIdKelompok()
-            : (idKelompok != null ? idKelompok : 1);
+        // Kelas tanpa kelompok: tidak ada kelompok aktif (null / 0), matriks tetap menampilkan jadwal dosen dan mahasiswa.
+        Integer activeKelompokId = selectedKelompok != null ? selectedKelompok.getIdKelompok() : null;
         int activeNoKelompok = (selectedKelompok != null && selectedKelompok.getNoKelompok() != null)
             ? selectedKelompok.getNoKelompok().intValue()
-            : 1;
+            : 0;
 
         // Batch load all weekly schedule data (Dosen, Mahasiswa, Kelas, Presentasi) in fixed queries
         WeeklyBatchContext weeklyCtx = loadWeeklyBatchContext(
@@ -404,31 +379,27 @@ public class PenjadwalanService {
         } else if (selectedKelompok != null && selectedKelompok.getDurasiPresentasi() != null && selectedKelompok.getDurasiPresentasi() > 0) {
             durasiMenit = selectedKelompok.getDurasiPresentasi().intValue();
         } else if (existingKelompokPres != null) {
-            durasiMenit = computeDurationMinutes(existingKelompokPres.getJamMulai(), existingKelompokPres.getJamSelesai(), 30);
+            durasiMenit = computeDurationMinutes(existingKelompokPres.getJamMulai(), existingKelompokPres.getJamSelesai(), DURASI_DEFAULT_MENIT);
         } else {
-            durasiMenit = 30;
+            durasiMenit = DURASI_DEFAULT_MENIT;
         }
 
-        String idMatkul = (kelas != null && kelas.getMataKuliahBuka() != null && kelas.getMataKuliahBuka().getMatakuliah() != null)
-            ? kelas.getMataKuliahBuka().getMatakuliah().getIdMatkul()
-            : "IF3130";
-        String namaMatkul = (kelas != null && kelas.getMataKuliahBuka() != null && kelas.getMataKuliahBuka().getMatakuliah() != null)
-            ? kelas.getMataKuliahBuka().getMatakuliah().getNama()
-            : "Jaringan Komputer";
-        String kodeKelas = kelas != null ? kelas.getKodeKelas() : "B";
+        String idMatkul = kelas.getMataKuliahBuka().getMatakuliah().getIdMatkul();
+        String namaMatkul = kelas.getMataKuliahBuka().getMatakuliah().getNama();
+        String kodeKelas = kelas.getKodeKelas();
         String namaKelasFull = idMatkul + " - " + namaMatkul + " (Kelas " + kodeKelas + ")";
         String namaSingkat = abbreviateCourseName(namaMatkul);
         String ruanganDefault = resolveDefaultRuanganKelas(weeklyCtx.kuliahKelasIni());
 
-        // Evaluate 5 days x 11 hours (07:00 - 18:00)
-        RawCell[][] grid = new RawCell[11][5];
-        for (int dIdx = 0; dIdx < 5; dIdx++) {
+        // Evaluate Senin - Jumat x 11 jam (07:00 - 18:00)
+        RawCell[][] grid = new RawCell[GRID_JUMLAH_JAM_MINGGUAN][GRID_JUMLAH_HARI];
+        for (int dIdx = 0; dIdx < GRID_JUMLAH_HARI; dIdx++) {
             HariMingguanDTO hariDto = hariList.get(dIdx);
             LocalDate date = LocalDate.parse(hariDto.tanggal());
             short hariKe = (short) hariDto.hariKe();
 
-            for (int hIdx = 0; hIdx < 11; hIdx++) {
-                int hour = 7 + hIdx;
+            for (int hIdx = 0; hIdx < GRID_JUMLAH_JAM_MINGGUAN; hIdx++) {
+                int hour = GRID_JAM_MULAI + hIdx;
                 LocalTime slotStart = LocalTime.of(hour, 0);
                 LocalTime slotEnd = LocalTime.of(hour + 1, 0);
                 grid[hIdx][dIdx] = evaluateWeeklyCellState(
@@ -498,15 +469,14 @@ public class PenjadwalanService {
                 dosenIds.add(kul.getDosenPengajar().getNomorIndukDosen());
             }
         }
-        if (dosenIds.isEmpty()) {
-            dosenIds.add(DEFAULT_NIDN);
-        }
 
         // Batch queries for Lecturer
-        List<Kuliah> kuliahDosenAllDays = kuliahRepository.findByDosenIdsWithDetails(dosenIds);
-        List<PengawasUjian> pengawasDosenWeek = pengawasUjianRepository.findByTanggalBetweenAndDosenIdsWithDetails(
-            monday, friday, dosenIds
-        );
+        List<Kuliah> kuliahDosenAllDays = dosenIds.isEmpty()
+            ? Collections.emptyList()
+            : kuliahRepository.findByDosenIdsWithDetails(dosenIds);
+        List<PengawasUjian> pengawasDosenWeek = dosenIds.isEmpty()
+            ? Collections.emptyList()
+            : pengawasUjianRepository.findByTanggalBetweenAndDosenIdsWithDetails(monday, friday, dosenIds);
         List<Presentasi> presentasiWeekAll = presentasiRepository.findByTanggalBetweenWithDetails(monday, friday);
 
         // Batch queries for Students in the selected group
@@ -843,28 +813,6 @@ public class PenjadwalanService {
         return items;
     }
 
-    private List<OccupiedPresentationItem> toFallbackOccupiedItems(
-        List<PresentasiTerjadwalDTO> presentations,
-        String defaultCourseName
-    ) {
-        List<OccupiedPresentationItem> items = new ArrayList<>(presentations.size());
-        for (PresentasiTerjadwalDTO op : presentations) {
-            String course = (op.namaMatkul() != null && !op.namaMatkul().isBlank())
-                ? op.namaMatkul()
-                : defaultCourseName;
-            LocalTime start = parseTimeOrDefault(op.jamMulai(), LocalTime.of(9, 0));
-            LocalTime end = parseTimeOrDefault(op.jamSelesai(), start.plusMinutes(30));
-            items.add(new OccupiedPresentationItem(
-                op.idPresentasi(),
-                "Kelompok " + op.nomorKelompok(),
-                course,
-                start,
-                end
-            ));
-        }
-        return items;
-    }
-
     private RawCell buildAggregatedPresentationConflictCell(
         List<OccupiedPresentationItem> items,
         List<String> bookedIntervals
@@ -1010,7 +958,7 @@ public class PenjadwalanService {
         List<String> bookedIntervals
     ) {
         List<LocalTime[]> freeSlots = new ArrayList<>();
-        int effectiveDurasi = durasiMenit > 0 ? durasiMenit : 30;
+        int effectiveDurasi = durasiMenit > 0 ? durasiMenit : DURASI_DEFAULT_MENIT;
         int stepMinutes = (effectiveDurasi >= 30) ? 30 : effectiveDurasi;
 
         LocalTime cursor = slotStart;
@@ -1107,8 +1055,8 @@ public class PenjadwalanService {
         RawCell[][] grid,
         List<HariMingguanDTO> hariList
     ) {
-        int numHours = 11;
-        int numDays = 5;
+        int numHours = GRID_JUMLAH_JAM_MINGGUAN;
+        int numDays = GRID_JUMLAH_HARI;
         int[][] rowSpans = new int[numHours][numDays];
         boolean[][] skip = new boolean[numHours][numDays];
         LocalTime[][] blockEnd = new LocalTime[numHours][numDays];
@@ -1126,15 +1074,15 @@ public class PenjadwalanService {
                     }
                 }
                 rowSpans[h][d] = span;
-                blockEnd[h][d] = LocalTime.of(7 + h + span, 0);
+                blockEnd[h][d] = LocalTime.of(GRID_JAM_MULAI + h + span, 0);
                 h += span;
             }
         }
 
         List<BarisMatriksMingguanDTO> rows = new ArrayList<>(numHours);
         for (int h = 0; h < numHours; h++) {
-            LocalTime rowStart = LocalTime.of(7 + h, 0);
-            LocalTime rowEnd = LocalTime.of(8 + h, 0);
+            LocalTime rowStart = LocalTime.of(GRID_JAM_MULAI + h, 0);
+            LocalTime rowEnd = LocalTime.of(GRID_JAM_MULAI + h + 1, 0);
             String rowStartStr = rowStart.format(TIME_FMT);
             String rowEndStr = rowEnd.format(TIME_FMT);
             String labelWaktu = rowStartStr + " - " + rowEndStr;
@@ -1255,12 +1203,13 @@ public class PenjadwalanService {
     private String resolveDefaultRuanganKelas(List<Kuliah> kuliahList) {
         if (kuliahList != null) {
             for (Kuliah k : kuliahList) {
-                if (k.getRuangan() != null && !k.getRuangan().isBlank() && !"-".equals(k.getRuangan())) {
-                    return k.getRuangan().trim();
+                String ruangan = ruanganBermakna(k.getRuangan());
+                if (ruangan != null) {
+                    return ruangan;
                 }
             }
         }
-        return DEFAULT_RUANGAN;
+        return null;
     }
 
     @Transactional(readOnly = true)
@@ -1271,20 +1220,20 @@ public class PenjadwalanService {
         Integer idKelompokFilter,
         String dosenId
     ) {
-        Integer targetKelas = idKelas != null ? idKelas : 102;
-        String targetRuangan = (ruangan != null && !ruangan.isBlank()) ? ruangan.trim() : DEFAULT_RUANGAN;
+        if (idKelas == null) {
+            throw new IllegalArgumentException("Kelas wajib dipilih.");
+        }
+        Integer targetKelas = idKelas;
+        String targetRuangan = ruanganWajib(ruangan);
         LocalDate targetTanggal = tanggal != null ? tanggal : LocalDate.now();
 
+        Kelas kelas = kelasRepository.findByIdWithDetails(targetKelas)
+            .orElseThrow(() -> DosenException.notFound("Kelas tidak ditemukan."));
         List<Kelompok> dbKelompok = kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(targetKelas);
-        Optional<Kelas> dbKelasOpt = kelasRepository.findByIdWithDetails(targetKelas);
-
-        if (dbKelasOpt.isEmpty() && dbKelompok.isEmpty()) {
-            return buildFallbackMatriks(targetKelas, targetRuangan, targetTanggal, idKelompokFilter);
-        }
 
         BatchConflictContext context = loadBatchConflictContext(
             targetKelas,
-            dbKelasOpt.orElse(null),
+            kelas,
             dbKelompok,
             idKelompokFilter,
             targetRuangan,
@@ -1292,13 +1241,11 @@ public class PenjadwalanService {
             dosenId
         );
 
-        String namaKelas = dbKelasOpt
-            .map(k -> k.getMataKuliahBuka().getMatakuliah().getIdMatkul() + " - "
-                + k.getMataKuliahBuka().getMatakuliah().getNama() + " (Kelas " + k.getKodeKelas() + ")")
-            .orElse("IF3130 - Jaringan Komputer (Kelas B)");
+        String namaKelas = kelas.getMataKuliahBuka().getMatakuliah().getIdMatkul() + " - "
+            + kelas.getMataKuliahBuka().getMatakuliah().getNama() + " (Kelas " + kelas.getKodeKelas() + ")";
 
         List<SlotMatriksDTO> slots = new ArrayList<>();
-        for (int hour = 7; hour < 17; hour++) {
+        for (int hour = GRID_JAM_MULAI; hour < GRID_JAM_AKHIR_HARIAN; hour++) {
             LocalTime slotStart = LocalTime.of(hour, 0);
             LocalTime slotEnd = LocalTime.of(hour + 1, 0);
             String startStr = slotStart.format(TIME_FMT);
@@ -1367,32 +1314,32 @@ public class PenjadwalanService {
         if (request == null) {
             throw new IllegalArgumentException("Permintaan pengecekan bentrok tidak boleh kosong.");
         }
-        Integer idKelas = request.idKelas() != null ? request.idKelas() : 102;
+        if (request.idKelas() == null) {
+            throw new IllegalArgumentException("Kelas wajib dipilih.");
+        }
+        Integer idKelas = request.idKelas();
         Integer idKelompok = request.idKelompok();
-        String ruangan = (request.ruangan() != null && !request.ruangan().isBlank()) ? request.ruangan().trim() : DEFAULT_RUANGAN;
-        LocalDate tanggal = parseDateOrDefault(request.tanggal(), LocalDate.now());
-        LocalTime jamMulai = parseTimeOrDefault(request.jamMulai(), LocalTime.of(8, 0));
+        String ruangan = ruanganWajib(request.ruangan());
+        LocalDate tanggal = parseTanggalWajib(request.tanggal());
+        LocalTime jamMulai = parseJamWajib(request.jamMulai());
 
+        Kelas kelas = kelasRepository.findByIdWithDetails(idKelas)
+            .orElseThrow(() -> DosenException.notFound("Kelas tidak ditemukan."));
         List<Kelompok> dbKelompok = kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(idKelas);
-        Optional<Kelas> dbKelasOpt = kelasRepository.findByIdWithDetails(idKelas);
         Kelompok selectedKelompok = findKelompokById(dbKelompok, idKelompok);
         int durasi = (selectedKelompok != null && selectedKelompok.getDurasiPresentasi() != null && selectedKelompok.getDurasiPresentasi() > 0)
             ? selectedKelompok.getDurasiPresentasi().intValue()
-            : ((request.durasiMenit() != null && request.durasiMenit() > 0) ? request.durasiMenit() : 30);
+            : ((request.durasiMenit() != null && request.durasiMenit() > 0) ? request.durasiMenit() : DURASI_DEFAULT_MENIT);
         LocalTime jamSelesai = jamMulai.plusMinutes(durasi);
-
-        if (dbKelasOpt.isEmpty() && dbKelompok.isEmpty()) {
-            return cekBentrokFallback(idKelas, idKelompok, ruangan, tanggal, jamMulai, jamSelesai, durasi);
-        }
 
         BatchConflictContext context = loadBatchConflictContext(
             idKelas,
-            dbKelasOpt.orElse(null),
+            kelas,
             dbKelompok,
             idKelompok,
             ruangan,
             tanggal,
-            request.dosenId()
+            dosenPemanggil(request.dosenId())
         );
 
         List<KonflikDetailDTO> conflicts = evaluateSlotConflicts(
@@ -1418,31 +1365,34 @@ public class PenjadwalanService {
             throw new IllegalArgumentException("Kelompok wajib dipilih sebelum menyimpan jadwal presentasi.");
         }
 
-        Optional<Kelompok> kelompokOpt = kelompokRepository.findById(request.idKelompok());
-        Integer idKelas = request.idKelas();
-        if (idKelas == null && kelompokOpt.isPresent() && kelompokOpt.get().getKelas() != null) {
-            idKelas = kelompokOpt.get().getKelas().getIdKelas();
-        }
+        Kelompok kelompok = kelompokRepository.findById(request.idKelompok())
+            .orElseThrow(() -> DosenException.notFound("Kelompok tidak ditemukan."));
+
+        Integer idKelasKelompok = kelompok.getKelas() != null ? kelompok.getKelas().getIdKelas() : null;
+        Integer idKelas = request.idKelas() != null ? request.idKelas() : idKelasKelompok;
         if (idKelas == null) {
-            idKelas = (request.idKelompok() >= 10) ? 101 : 102;
+            throw new IllegalArgumentException("Kelas wajib dipilih sebelum menyimpan jadwal presentasi.");
+        }
+        if (idKelasKelompok != null && !idKelasKelompok.equals(idKelas)) {
+            throw new IllegalArgumentException("Kelompok yang dipilih bukan bagian dari kelas ini.");
         }
 
         String rawRoom = (request.ruangan() != null && !request.ruangan().isBlank())
             ? request.ruangan()
             : request.idRuangan();
-        String ruangan = (rawRoom != null && !rawRoom.isBlank()) ? rawRoom.trim() : DEFAULT_RUANGAN;
+        String ruangan = ruanganWajib(rawRoom);
 
-        LocalDate tanggal = parseDateOrDefault(request.tanggal(), DEFAULT_REGULER_MONDAY);
-        LocalTime jamMulai = parseTimeOrDefault(request.jamMulai(), LocalTime.of(8, 0));
+        LocalDate tanggal = parseTanggalWajib(request.tanggal());
+        LocalTime jamMulai = parseJamWajib(request.jamMulai());
 
-        Kelompok targetKelompok = kelompokOpt.orElse(null);
+        Kelompok targetKelompok = kelompok;
         int durasi;
         LocalTime jamSelesai;
         if (targetKelompok != null && targetKelompok.getDurasiPresentasi() != null && targetKelompok.getDurasiPresentasi() > 0) {
             durasi = targetKelompok.getDurasiPresentasi().intValue();
             jamSelesai = jamMulai.plusMinutes(durasi);
         } else {
-            durasi = (request.durasiMenit() != null && request.durasiMenit() > 0) ? request.durasiMenit() : 30;
+            durasi = (request.durasiMenit() != null && request.durasiMenit() > 0) ? request.durasiMenit() : DURASI_DEFAULT_MENIT;
             jamSelesai = (request.jamSelesai() != null && !request.jamSelesai().isBlank())
                 ? parseTimeOrDefault(request.jamSelesai(), jamMulai.plusMinutes(durasi))
                 : jamMulai.plusMinutes(durasi);
@@ -1493,13 +1443,6 @@ public class PenjadwalanService {
             }
         }
 
-        if (kelompokOpt.isEmpty()) {
-            return simpanFallbackPresentasi(
-                idKelas, request.idKelompok(), ruangan, tanggal, jamMulai, jamSelesai, durasi, request.catatan()
-            );
-        }
-
-        Kelompok kelompok = kelompokOpt.get();
         Presentasi presentasi = new Presentasi();
         presentasi.setKelompok(kelompok);
         presentasi.setTanggal(tanggal);
@@ -1520,10 +1463,10 @@ public class PenjadwalanService {
         }
 
         Kelas kls = kelompok.getKelas();
-        String kodeKelas = kls != null ? kls.getKodeKelas() : "B";
+        String kodeKelas = kls != null ? kls.getKodeKelas() : null;
         String namaMatkul = (kls != null && kls.getMataKuliahBuka() != null && kls.getMataKuliahBuka().getMatakuliah() != null)
             ? kls.getMataKuliahBuka().getMatakuliah().getNama()
-            : "Mata Kuliah";
+            : null;
 
         return new PresentasiTerjadwalDTO(
             saved.getIdPresentasi(),
@@ -1545,10 +1488,6 @@ public class PenjadwalanService {
     public void hapusPresentasi(Integer idPresentasi) {
         if (idPresentasi == null) {
             throw new IllegalArgumentException("ID jadwal presentasi tidak valid.");
-        }
-        if (fallbackPresentasiById.containsKey(idPresentasi)) {
-            fallbackPresentasiById.remove(idPresentasi);
-            return;
         }
         if (presentasiRepository.existsById(idPresentasi)) {
             presentasiRepository.deleteById(idPresentasi);
@@ -1589,12 +1528,13 @@ public class PenjadwalanService {
                 dosenIds.add(kul.getDosenPengajar().getNomorIndukDosen());
             }
         }
-        if (dosenIds.isEmpty()) {
-            dosenIds.add(DEFAULT_NIDN);
-        }
 
-        List<Kuliah> kuliahDosen = kuliahRepository.findByHariAndDosenIdsWithDetails(hari, dosenIds);
-        List<PengawasUjian> pengawasDosen = pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(tanggal, dosenIds);
+        List<Kuliah> kuliahDosen = dosenIds.isEmpty()
+            ? Collections.emptyList()
+            : kuliahRepository.findByHariAndDosenIdsWithDetails(hari, dosenIds);
+        List<PengawasUjian> pengawasDosen = dosenIds.isEmpty()
+            ? Collections.emptyList()
+            : pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(tanggal, dosenIds);
         List<Presentasi> presentasiTanggalAll = presentasiRepository.findByTanggalWithDetails(tanggal);
 
         List<AnggotaKelompok> anggotaKelas = anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(idKelas);
@@ -2028,15 +1968,41 @@ public class PenjadwalanService {
         return (int) Duration.between(start, end).toMinutes();
     }
 
-    private LocalDate parseDateOrDefault(String rawDate, LocalDate fallback) {
-        if (rawDate == null || rawDate.isBlank()) {
-            return fallback;
+    private LocalDate parseTanggalWajib(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("Tanggal presentasi wajib diisi.");
         }
         try {
-            return LocalDate.parse(rawDate.trim());
-        } catch (Exception e) {
-            return fallback;
+            return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Format tanggal tidak valid. Gunakan yyyy-MM-dd.");
         }
+    }
+
+    private LocalTime parseJamWajib(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("Jam mulai wajib diisi.");
+        }
+        try {
+            String trimmed = raw.trim();
+            return trimmed.length() == 5 ? LocalTime.parse(trimmed, TIME_FMT) : LocalTime.parse(trimmed);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Format jam tidak valid. Gunakan HH:mm.");
+        }
+    }
+
+    private String ruanganWajib(String raw) {
+        String ruangan = ruanganBermakna(raw);
+        if (ruangan == null) {
+            throw new IllegalArgumentException("Ruangan wajib dipilih.");
+        }
+        return ruangan;
+    }
+
+    /** Identitas dosen berasal dari token login; nilai dari request hanya dipakai bila tidak ada sesi login. */
+    private String dosenPemanggil(String dosenIdDariRequest) {
+        String dariToken = AuthenticatedUserHelper.resolveDosenNidn();
+        return (dariToken != null && !dariToken.isBlank()) ? dariToken : dosenIdDariRequest;
     }
 
     private LocalTime parseTimeOrDefault(String rawTime, LocalTime fallback) {
@@ -2065,15 +2031,30 @@ public class PenjadwalanService {
         return "REGULER";
     }
 
-    private LocalDate resolveWeekMonday(String mode, LocalDate requestedDate) {
-        if (requestedDate != null) {
-            return requestedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    /**
+     * Senin awal tampilan mingguan. Tanggal yang diminta dipakai bila ada. Tanpa tanggal, mode REGULER membuka
+     * minggu berjalan, sedangkan mode UTS/UAS membuka minggu ujian paling awal pada semester kelas
+     * (atau minggu berjalan bila ujian belum dijadwalkan).
+     */
+    private LocalDate resolveWeekMonday(String mode, LocalDate requestedDate, Kelas kelas) {
+        LocalDate anchor = requestedDate;
+        if (anchor == null) {
+            anchor = "REGULER".equals(mode)
+                ? LocalDate.now()
+                : tanggalUjianTerawal(mode, kelas).orElse(LocalDate.now());
         }
-        return switch (mode) {
-            case "UTS" -> DEFAULT_UTS_MONDAY;
-            case "UAS" -> DEFAULT_UAS_MONDAY;
-            default -> DEFAULT_REGULER_MONDAY;
-        };
+        return anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    }
+
+    private Optional<LocalDate> tanggalUjianTerawal(String jenisUjian, Kelas kelas) {
+        String semester = kelas.getMataKuliahBuka() != null ? kelas.getMataKuliahBuka().getSemesterAkademik() : null;
+        if (semester == null || semester.isBlank()) {
+            return Optional.empty();
+        }
+        return ujianRepository.findBySemesterWithDetails(semester.trim()).stream()
+            .filter(u -> jenisUjian.equalsIgnoreCase(u.getJenisUjian()) && u.getTanggal() != null)
+            .map(Ujian::getTanggal)
+            .min(Comparator.naturalOrder());
     }
 
     private String resolveHariIndonesia(int dayOfWeek) {
@@ -2102,664 +2083,6 @@ public class PenjadwalanService {
             "Juli", "Agustus", "September", "Oktober", "November", "Desember"
         };
         return String.format("%02d %s %d", date.getDayOfMonth(), fullMonths[date.getMonthValue()], date.getYear());
-    }
-
-    // =========================================================================
-    // Fallback Support when PostgreSQL tables are empty/unseeded
-    // =========================================================================
-
-    private List<KelompokPenjadwalanDTO> getFallbackKelompokByKelas(Integer idKelas) {
-        Map<Integer, PresentasiTerjadwalDTO> scheduledByGroup = new HashMap<>();
-        for (PresentasiTerjadwalDTO p : fallbackPresentasiById.values()) {
-            scheduledByGroup.put(p.idKelompok(), p);
-        }
-
-        List<KelompokPenjadwalanDTO> baseGroups = new ArrayList<>();
-        if (Integer.valueOf(101).equals(idKelas)) {
-            baseGroups.add(buildFallbackGroup(
-                11, 1, "Visualisasi Struktur Data Pohon Berimbang", 4, 30,
-                List.of(
-                    new AnggotaItemDTO("6182201001", "Dimas Pratama"),
-                    new AnggotaItemDTO("6182201002", "Evelyn Wijaya"),
-                    new AnggotaItemDTO("6182201003", "Farhan Akbar")
-                ),
-                scheduledByGroup.get(11)
-            ));
-            baseGroups.add(buildFallbackGroup(
-                12, 2, "Simulasi Algoritma Pencarian Jalur Terpendek", 4, 30,
-                List.of(
-                    new AnggotaItemDTO("6182201004", "Gita Permata"),
-                    new AnggotaItemDTO("6182201005", "Hendra Kusuma"),
-                    new AnggotaItemDTO("6182201006", "Indah Lestari"),
-                    new AnggotaItemDTO("6182201007", "Joko Susilo")
-                ),
-                scheduledByGroup.get(12)
-            ));
-        } else {
-            baseGroups.add(buildFallbackGroup(
-                1, 1, "Sistem Pendeteksi Intrusi Jaringan", 4, 30,
-                List.of(
-                    new AnggotaItemDTO("6182101041", "Budi"),
-                    new AnggotaItemDTO("6182101044", "Citra"),
-                    new AnggotaItemDTO("6182101034", "Andi")
-                ),
-                scheduledByGroup.get(1)
-            ));
-            baseGroups.add(buildFallbackGroup(
-                2, 2, "Perancangan Topologi Jaringan Kampus", 4, 30,
-                List.of(
-                    new AnggotaItemDTO("6182101001", "Andi Saputra"),
-                    new AnggotaItemDTO("6182101002", "Nurul Hidayah"),
-                    new AnggotaItemDTO("6182101003", "Rizky Maulana"),
-                    new AnggotaItemDTO("6182101004", "Salsabila Putri")
-                ),
-                scheduledByGroup.get(2)
-            ));
-            baseGroups.add(buildFallbackGroup(
-                3, 3, "Analisis Kinerja Protokol Routing OSPF", 5, 30,
-                List.of(
-                    new AnggotaItemDTO("6182101015", "Hana"),
-                    new AnggotaItemDTO("6182101016", "Iqbal")
-                ),
-                scheduledByGroup.get(3)
-            ));
-        }
-        return baseGroups;
-    }
-
-    private KelompokPenjadwalanDTO buildFallbackGroup(
-        Integer idKelompok,
-        Integer nomor,
-        String topik,
-        Integer kapasitas,
-        Integer durasi,
-        List<AnggotaItemDTO> rawAnggota,
-        PresentasiTerjadwalDTO pres
-    ) {
-        List<AnggotaPenjadwalanDTO> anggota = toAnggotaPenjadwalanList(rawAnggota);
-        if (pres != null) {
-            LocalDate tgl = parseDateOrDefault(pres.tanggal(), DEFAULT_REGULER_MONDAY);
-            return new KelompokPenjadwalanDTO(
-                idKelompok,
-                nomor,
-                nomor,
-                topik,
-                kapasitas,
-                pres.durasiMenit() != null ? pres.durasiMenit() : durasi,
-                true,
-                pres.idPresentasi(),
-                resolveHariIndonesia(tgl.getDayOfWeek().getValue()),
-                pres.tanggal(),
-                pres.jamMulai(),
-                pres.jamSelesai(),
-                pres.ruangan(),
-                pres.catatan(),
-                anggota
-            );
-        }
-        return new KelompokPenjadwalanDTO(
-            idKelompok,
-            nomor,
-            nomor,
-            topik,
-            kapasitas,
-            durasi,
-            false,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            anggota
-        );
-    }
-
-    private MatriksMingguanResponseDTO buildFallbackMatriksMingguan(
-        Integer idKelas,
-        Integer idKelompok,
-        String mode,
-        LocalDate monday,
-        LocalDate friday,
-        String rentangLabel,
-        String prevMonday,
-        String nextMonday,
-        List<HariMingguanDTO> hariList,
-        Integer requestedDurasiMenit
-    ) {
-        List<KelompokPenjadwalanDTO> groups = getFallbackKelompokByKelas(idKelas);
-        KelompokPenjadwalanDTO selected = groups.get(0);
-        if (idKelompok != null) {
-            for (KelompokPenjadwalanDTO g : groups) {
-                if (idKelompok.equals(g.idKelompok())) {
-                    selected = g;
-                    break;
-                }
-            }
-        }
-        int effectiveDurasi = (requestedDurasiMenit != null && requestedDurasiMenit > 0)
-            ? requestedDurasiMenit
-            : (selected.durasiMenit() != null && selected.durasiMenit() > 0 ? selected.durasiMenit() : 30);
-
-        boolean isAsd = Integer.valueOf(101).equals(idKelas);
-        String idMatkul = isAsd ? "IF2110" : "IF3130";
-        String namaKelas = isAsd
-            ? "IF2110 - Algoritma dan Struktur Data (Kelas A)"
-            : "IF3130 - Jaringan Komputer (Kelas B)";
-        String namaSingkat = isAsd ? "ASD" : "Jarkom";
-        String ruanganDefault = isAsd ? "Lab Komputer 1" : "Ruang 9122";
-
-        RawCell[][] grid = new RawCell[11][5];
-        for (int h = 0; h < 11; h++) {
-            for (int d = 0; d < 5; d++) {
-                grid[h][d] = new RawCell("KOSONG", "Kosong", "", "", "", null);
-            }
-        }
-
-        if ("REGULER".equals(mode)) {
-            // Senin 08:00 - 10:00 (h=1,2, d=0): Mahasiswa Sibuk - Andi, Rizky, Salsabila (Kuliah ASD)
-            RawCell mhsAsd = new RawCell(
-                "BENTROK_MAHASISWA",
-                "Mahasiswa Sibuk",
-                "Andi, Rizky, Salsabila (Kuliah ASD)",
-                "Andi, Rizky, Salsabila",
-                "Kuliah ASD",
-                null
-            );
-            grid[1][0] = mhsAsd;
-            grid[2][0] = mhsAsd;
-
-            // Selasa 10:00 - 12:00 (h=3,4, d=1): Dosen Sibuk - Mengajar Kelas Lain
-            RawCell dosenMengajar = new RawCell(
-                "BENTROK_DOSEN",
-                "Dosen Sibuk",
-                "Mengajar Kelas Lain",
-                "",
-                "",
-                null
-            );
-            grid[3][1] = dosenMengajar;
-            grid[4][1] = dosenMengajar;
-
-            // Rabu 13:00 - 15:00 (h=6,7, d=2): Prioritas Kelas - Jam Reguler Jarkom (Aman, Semua Bisa Hadir)
-            RawCell prioritasReguler = new RawCell(
-                "PRIORITAS_KELAS",
-                "Jam Reguler " + namaSingkat,
-                "Aman, Semua Bisa Hadir",
-                "",
-                "",
-                null
-            );
-            grid[6][2] = prioritasReguler;
-            grid[7][2] = prioritasReguler;
-
-            // Kamis 09:00 - 11:00 (h=2,3, d=3): Mahasiswa Sibuk - Nurul, Rizky (Kuliah Sisop)
-            RawCell mhsSisop = new RawCell(
-                "BENTROK_MAHASISWA",
-                "Mahasiswa Sibuk",
-                "Nurul, Rizky (Kuliah Sisop)",
-                "Nurul, Rizky",
-                "Kuliah Sisop",
-                null
-            );
-            grid[2][3] = mhsSisop;
-            grid[3][3] = mhsSisop;
-
-            // Jumat 13:00 - 15:00 (h=6,7, d=4): Mahasiswa Sibuk - Andi, Salsabila (Kuliah PBO)
-            RawCell mhsPbo = new RawCell(
-                "BENTROK_MAHASISWA",
-                "Mahasiswa Sibuk",
-                "Andi, Salsabila (Kuliah PBO)",
-                "Andi, Salsabila",
-                "Kuliah PBO",
-                null
-            );
-            grid[6][4] = mhsPbo;
-            grid[7][4] = mhsPbo;
-        } else if ("UTS".equals(mode)) {
-            // Senin 08:00 - 10:00 (h=1,2, d=0): Mahasiswa Sibuk - Nurul (Ujian UTS Back End)
-            RawCell mhsUtsBackend = new RawCell(
-                "BENTROK_MAHASISWA",
-                "Mahasiswa Sibuk",
-                "Nurul (Ujian UTS Back End)",
-                "Nurul",
-                "Ujian UTS Back End",
-                null
-            );
-            grid[1][0] = mhsUtsBackend;
-            grid[2][0] = mhsUtsBackend;
-
-            // Selasa 13:00 - 15:00 (h=6,7, d=1): Dosen Sibuk - Mengawas Ujian Mpro
-            RawCell dosenMengawasMpro = new RawCell(
-                "BENTROK_DOSEN",
-                "Dosen Sibuk",
-                "Mengawas Ujian Mpro",
-                "",
-                "",
-                null
-            );
-            grid[6][1] = dosenMengawasMpro;
-            grid[7][1] = dosenMengawasMpro;
-
-            // Rabu 10:00 - 12:00 (h=3,4, d=2): Prioritas Kelas - Jadwal Ujian Jarkom (Aman, Semua Bisa Hadir)
-            RawCell prioritasUts = new RawCell(
-                "PRIORITAS_KELAS",
-                "Jadwal Ujian " + namaSingkat,
-                "Aman, Semua Bisa Hadir",
-                "",
-                "",
-                null
-            );
-            grid[3][2] = prioritasUts;
-            grid[4][2] = prioritasUts;
-
-            // Kamis 08:00 - 10:00 (h=1,2, d=3): Mahasiswa Sibuk - Andi, Rizky, Salsabila (Ujian UTS ASD)
-            RawCell mhsUtsAsd = new RawCell(
-                "BENTROK_MAHASISWA",
-                "Mahasiswa Sibuk",
-                "Andi, Rizky, Salsabila (Ujian UTS ASD)",
-                "Andi, Rizky, Salsabila",
-                "Ujian UTS ASD",
-                null
-            );
-            grid[1][3] = mhsUtsAsd;
-            grid[2][3] = mhsUtsAsd;
-        } else {
-            // UAS Mode
-            // Senin 10:00 - 12:00 (h=3,4, d=0): Dosen Sibuk - Mengawas Ujian Mpro
-            RawCell dosenUasMpro = new RawCell(
-                "BENTROK_DOSEN",
-                "Dosen Sibuk",
-                "Mengawas Ujian Mpro",
-                "",
-                "",
-                null
-            );
-            grid[3][0] = dosenUasMpro;
-            grid[4][0] = dosenUasMpro;
-
-            // Selasa 08:00 - 10:00 (h=1,2, d=1): Mahasiswa Sibuk - Andi, Rizky (Ujian UAS Basdat)
-            RawCell mhsUasBasdat = new RawCell(
-                "BENTROK_MAHASISWA",
-                "Mahasiswa Sibuk",
-                "Andi, Rizky (Ujian UAS Basdat)",
-                "Andi, Rizky",
-                "Ujian UAS Basdat",
-                null
-            );
-            grid[1][1] = mhsUasBasdat;
-            grid[2][1] = mhsUasBasdat;
-
-            // Kamis 13:00 - 15:00 (h=6,7, d=3): Prioritas Kelas - Jadwal Ujian Jarkom (Aman, Semua Bisa Hadir)
-            RawCell prioritasUas = new RawCell(
-                "PRIORITAS_KELAS",
-                "Jadwal Ujian " + namaSingkat,
-                "Aman, Semua Bisa Hadir",
-                "",
-                "",
-                null
-            );
-            grid[6][3] = prioritasUas;
-            grid[7][3] = prioritasUas;
-
-            // Jumat 09:00 - 11:00 (h=2,3, d=4): Mahasiswa Sibuk - Nurul, Salsabila (Ujian UAS Back End)
-            RawCell mhsUasBackend = new RawCell(
-                "BENTROK_MAHASISWA",
-                "Mahasiswa Sibuk",
-                "Nurul, Salsabila (Ujian UAS Back End)",
-                "Nurul, Salsabila",
-                "Ujian UAS Back End",
-                null
-            );
-            grid[2][4] = mhsUasBackend;
-            grid[3][4] = mhsUasBackend;
-        }
-
-        // Overlay existing scheduled presentations from fallbackPresentasiById
-        for (int d = 0; d < 5; d++) {
-            LocalDate date = monday.plusDays(d);
-            for (int h = 0; h < 11; h++) {
-                LocalTime slotStart = LocalTime.of(7 + h, 0);
-                LocalTime slotEnd = LocalTime.of(8 + h, 0);
-                RawCell existing = grid[h][d];
-
-                List<String> bookedIntervals = new ArrayList<>();
-                PresentasiTerjadwalDTO own = null;
-                List<PresentasiTerjadwalDTO> otherPresentations = new ArrayList<>();
-
-                for (PresentasiTerjadwalDTO p : fallbackPresentasiById.values()) {
-                    if (p.tanggal() != null && p.tanggal().equals(date.toString())) {
-                        LocalTime pStart = parseTimeOrDefault(p.jamMulai(), LocalTime.of(13, 0));
-                        LocalTime pEnd = parseTimeOrDefault(p.jamSelesai(), LocalTime.of(13, 30));
-                        if (isOverlapping(slotStart, slotEnd, pStart, pEnd)) {
-                            String pRange = formatBookedRangeKey(pStart, pEnd);
-                            if (!bookedIntervals.contains(pRange)) {
-                                bookedIntervals.add(pRange);
-                            }
-                            if (selected != null && selected.idKelompok() != null && selected.idKelompok().equals(p.idKelompok())) {
-                                own = p;
-                            } else {
-                                otherPresentations.add(p);
-                            }
-                        }
-                    }
-                }
-
-                if (own != null) {
-                    String ownMatkul = (own.namaMatkul() != null && !own.namaMatkul().isBlank())
-                        ? own.namaMatkul()
-                        : (isAsd ? "Algoritma dan Struktur Data" : "Jaringan Komputer");
-                    String dotStart = own.jamMulai() != null ? own.jamMulai().replace(':', '.') : "09.00";
-                    String dotEnd = own.jamSelesai() != null ? own.jamSelesai().replace(':', '.') : "09.30";
-                    grid[h][d] = new RawCell(
-                        "TERJADWAL",
-                        "Terjadwal",
-                        "Kelompok " + own.nomorKelompok() + "\n" + ownMatkul + "\n" + dotStart + " - " + dotEnd,
-                        "",
-                        "",
-                        own.idPresentasi(),
-                        bookedIntervals
-                    );
-                } else if (!otherPresentations.isEmpty()) {
-                    boolean baseBlocked = "BENTROK_DOSEN".equals(existing.status())
-                        || "BENTROK_MAHASISWA".equals(existing.status());
-                    List<LocalTime[]> freeSubSlots = new ArrayList<>();
-                    if (!baseBlocked) {
-                        int stepMinutes = (effectiveDurasi >= 30) ? 30 : effectiveDurasi;
-                        LocalTime cursor = slotStart;
-                        while (!cursor.plusMinutes(effectiveDurasi).isAfter(slotEnd)) {
-                            LocalTime subStart = cursor;
-                            LocalTime subEnd = cursor.plusMinutes(effectiveDurasi);
-                            boolean overlapsBooked = false;
-                            for (PresentasiTerjadwalDTO op : otherPresentations) {
-                                LocalTime opStart = parseTimeOrDefault(op.jamMulai(), LocalTime.of(13, 0));
-                                LocalTime opEnd = parseTimeOrDefault(op.jamSelesai(), LocalTime.of(13, 30));
-                                if (isOverlapping(subStart, subEnd, opStart, opEnd)) {
-                                    overlapsBooked = true;
-                                    break;
-                                }
-                            }
-                            if (!overlapsBooked) {
-                                freeSubSlots.add(new LocalTime[]{subStart, subEnd});
-                            }
-                            cursor = cursor.plusMinutes(stepMinutes);
-                        }
-                    }
-
-                    List<OccupiedPresentationItem> occupiedItems = toFallbackOccupiedItems(
-                        otherPresentations,
-                        isAsd ? "Algoritma dan Struktur Data" : "Jaringan Komputer"
-                    );
-                    if (!freeSubSlots.isEmpty()) {
-                        grid[h][d] = buildPartialAvailableRawCell(occupiedItems, freeSubSlots, bookedIntervals);
-                    } else {
-                        grid[h][d] = buildAggregatedPresentationConflictCell(occupiedItems, bookedIntervals);
-                    }
-                } else if (!bookedIntervals.isEmpty()) {
-                    grid[h][d] = new RawCell(
-                        existing.status(),
-                        existing.badgeText(),
-                        existing.deskripsi(),
-                        existing.daftarMahasiswaBentrok(),
-                        existing.namaAgendaBentrok(),
-                        existing.idPresentasiTerjadwal(),
-                        bookedIntervals
-                    );
-                }
-            }
-        }
-
-        List<BarisMatriksMingguanDTO> barisList = buildMergedRowsWithRowSpan(grid, hariList);
-
-        return new MatriksMingguanResponseDTO(
-            idKelas,
-            namaKelas,
-            idMatkul,
-            namaSingkat,
-            ruanganDefault,
-            selected.idKelompok(),
-            selected.noKelompok(),
-            effectiveDurasi,
-            mode,
-            monday.toString(),
-            friday.toString(),
-            rentangLabel,
-            prevMonday,
-            nextMonday,
-            hariList,
-            barisList
-        );
-    }
-
-    private MatriksPenjadwalanResponseDTO buildFallbackMatriks(
-        Integer idKelas,
-        String ruangan,
-        LocalDate tanggal,
-        Integer idKelompokFilter
-    ) {
-        String namaKelas = Integer.valueOf(101).equals(idKelas)
-            ? "IF2110 - Algoritma dan Struktur Data (Kelas A)"
-            : "IF3130 - Jaringan Komputer (Kelas B)";
-
-        List<SlotMatriksDTO> slots = new ArrayList<>();
-        for (int hour = 7; hour < 17; hour++) {
-            LocalTime slotStart = LocalTime.of(hour, 0);
-            LocalTime slotEnd = LocalTime.of(hour + 1, 0);
-            String startStr = slotStart.format(TIME_FMT);
-            String endStr = slotEnd.format(TIME_FMT);
-            String label = startStr + " - " + endStr;
-
-            PresentasiTerjadwalDTO booked = findFallbackPresentasiInSlot(ruangan, tanggal, slotStart, slotEnd);
-            if (booked != null) {
-                slots.add(new SlotMatriksDTO(
-                    startStr, endStr, label, "TERISI", null, Collections.emptyList(), booked
-                ));
-                continue;
-            }
-
-            List<KonflikDetailDTO> conflicts = evaluateFallbackConflicts(
-                idKelas, idKelompokFilter, ruangan, tanggal, slotStart, slotEnd, false
-            );
-            if (!conflicts.isEmpty()) {
-                slots.add(new SlotMatriksDTO(
-                    startStr, endStr, label, "BENTROK", conflicts.get(0).deskripsi(), conflicts, null
-                ));
-            } else {
-                slots.add(new SlotMatriksDTO(
-                    startStr, endStr, label, "TERSEDIA", null, Collections.emptyList(), null
-                ));
-            }
-        }
-
-        return new MatriksPenjadwalanResponseDTO(
-            idKelas,
-            namaKelas,
-            ruangan,
-            tanggal.toString(),
-            resolveHariIndonesia(tanggal.getDayOfWeek().getValue()),
-            slots
-        );
-    }
-
-    private PresentasiTerjadwalDTO findFallbackPresentasiInSlot(
-        String ruangan,
-        LocalDate tanggal,
-        LocalTime slotStart,
-        LocalTime slotEnd
-    ) {
-        for (PresentasiTerjadwalDTO p : fallbackPresentasiById.values()) {
-            if (tanggal.toString().equals(p.tanggal()) && ruangan.equalsIgnoreCase(p.ruangan())) {
-                LocalTime pStart = parseTimeOrDefault(p.jamMulai(), LocalTime.of(13, 0));
-                LocalTime pEnd = parseTimeOrDefault(p.jamSelesai(), LocalTime.of(13, 30));
-                if (isOverlapping(slotStart, slotEnd, pStart, pEnd)) {
-                    return p;
-                }
-            }
-        }
-        return null;
-    }
-
-    private CekBentrokResponseDTO cekBentrokFallback(
-        Integer idKelas,
-        Integer idKelompok,
-        String ruangan,
-        LocalDate tanggal,
-        LocalTime jamMulai,
-        LocalTime jamSelesai,
-        int durasi
-    ) {
-        List<KonflikDetailDTO> conflicts = evaluateFallbackConflicts(
-            idKelas, idKelompok, ruangan, tanggal, jamMulai, jamSelesai, true
-        );
-        return new CekBentrokResponseDTO(
-            !conflicts.isEmpty(),
-            jamMulai.format(TIME_FMT),
-            jamSelesai.format(TIME_FMT),
-            durasi,
-            conflicts
-        );
-    }
-
-    private List<KonflikDetailDTO> evaluateFallbackConflicts(
-        Integer idKelas,
-        Integer idKelompok,
-        String ruangan,
-        LocalDate tanggal,
-        LocalTime jamMulai,
-        LocalTime jamSelesai,
-        boolean checkKelompokAlreadyScheduled
-    ) {
-        List<KonflikDetailDTO> conflicts = new ArrayList<>();
-
-        if (checkKelompokAlreadyScheduled && idKelompok != null) {
-            for (PresentasiTerjadwalDTO p : fallbackPresentasiById.values()) {
-                if (idKelompok.equals(p.idKelompok())) {
-                    conflicts.add(new KonflikDetailDTO(
-                        "KELOMPOK",
-                        "Bentrok Kelompok",
-                        String.format(
-                            "Bentrok Kelompok: Kelompok %d sudah memiliki jadwal presentasi pada %s (%s - %s di %s)",
-                            p.nomorKelompok(), p.tanggal(), p.jamMulai(), p.jamSelesai(), p.ruangan()
-                        )
-                    ));
-                }
-            }
-        }
-
-        for (PresentasiTerjadwalDTO p : fallbackPresentasiById.values()) {
-            if (idKelompok != null && idKelompok.equals(p.idKelompok())) {
-                continue;
-            }
-            if (tanggal.toString().equals(p.tanggal())) {
-                LocalTime pStart = parseTimeOrDefault(p.jamMulai(), LocalTime.of(13, 0));
-                LocalTime pEnd = parseTimeOrDefault(p.jamSelesai(), LocalTime.of(13, 30));
-                if (isOverlapping(jamMulai, jamSelesai, pStart, pEnd)) {
-                    if (ruangan.equalsIgnoreCase(p.ruangan())) {
-                        conflicts.add(new KonflikDetailDTO(
-                            "RUANGAN",
-                            "Bentrok Ruangan",
-                            String.format(
-                                "Bentrok Ruangan: %s telah digunakan presentasi Kelompok %d (%s - %s)",
-                                ruangan, p.nomorKelompok(), p.jamMulai(), p.jamSelesai()
-                            )
-                        ));
-                    }
-                    conflicts.add(new KonflikDetailDTO(
-                        "DOSEN",
-                        "Bentrok Dosen",
-                        String.format(
-                            "Bentrok Dosen: Dr. Budi Santoso menguji presentasi Kelompok %d (%s - %s)",
-                            p.nomorKelompok(), p.jamMulai(), p.jamSelesai()
-                        )
-                    ));
-                }
-            }
-        }
-
-        int dow = tanggal.getDayOfWeek().getValue();
-        // Match the weekly fallback schedule conflicts:
-        if (dow == 1 && isOverlapping(jamMulai, jamSelesai, LocalTime.of(8, 0), LocalTime.of(10, 0))) {
-            conflicts.add(new KonflikDetailDTO(
-                "MAHASISWA",
-                "Bentrok Mahasiswa",
-                "Bentrok Mahasiswa: Andi, Rizky, Salsabila memiliki jadwal Kuliah ASD (08:00 - 10:00)"
-            ));
-        }
-        if (dow == 2 && isOverlapping(jamMulai, jamSelesai, LocalTime.of(10, 0), LocalTime.of(12, 0))) {
-            conflicts.add(new KonflikDetailDTO(
-                "DOSEN",
-                "Bentrok Dosen",
-                "Bentrok Dosen: Dr. Budi Santoso memiliki jadwal Mengajar Kelas Lain (10:00 - 12:00)"
-            ));
-        }
-        if (dow == 4 && isOverlapping(jamMulai, jamSelesai, LocalTime.of(9, 0), LocalTime.of(11, 0))) {
-            conflicts.add(new KonflikDetailDTO(
-                "MAHASISWA",
-                "Bentrok Mahasiswa",
-                "Bentrok Mahasiswa: Nurul, Rizky memiliki jadwal Kuliah Sisop (09:00 - 11:00)"
-            ));
-        }
-        if (dow == 5 && isOverlapping(jamMulai, jamSelesai, LocalTime.of(13, 0), LocalTime.of(15, 0))) {
-            conflicts.add(new KonflikDetailDTO(
-                "MAHASISWA",
-                "Bentrok Mahasiswa",
-                "Bentrok Mahasiswa: Andi, Salsabila memiliki jadwal Kuliah PBO (13:00 - 15:00)"
-            ));
-        }
-
-        return conflicts;
-    }
-
-    private PresentasiTerjadwalDTO simpanFallbackPresentasi(
-        Integer idKelas,
-        Integer idKelompok,
-        String ruangan,
-        LocalDate tanggal,
-        LocalTime jamMulai,
-        LocalTime jamSelesai,
-        int durasi,
-        String catatan
-    ) {
-        List<KelompokPenjadwalanDTO> groups = getFallbackKelompokByKelas(idKelas);
-        KelompokPenjadwalanDTO target = groups.stream()
-            .filter(g -> idKelompok.equals(g.idKelompok()))
-            .findFirst()
-            .orElse(new KelompokPenjadwalanDTO(
-                idKelompok, 1, 1, "Kelompok " + idKelompok, 4, durasi, false,
-                null, null, null, null, null, null, null, Collections.emptyList()
-            ));
-
-        int newId = fallbackIdSequence.incrementAndGet();
-        String kodeKelas = Integer.valueOf(101).equals(idKelas) ? "A" : "B";
-        String namaMatkul = Integer.valueOf(101).equals(idKelas)
-            ? "Algoritma dan Struktur Data"
-            : "Jaringan Komputer";
-
-        List<AnggotaItemDTO> anggotaItems = new ArrayList<>();
-        if (target.anggota() != null) {
-            for (AnggotaPenjadwalanDTO a : target.anggota()) {
-                anggotaItems.add(new AnggotaItemDTO(a.npm(), a.nama()));
-            }
-        }
-
-        PresentasiTerjadwalDTO created = new PresentasiTerjadwalDTO(
-            newId,
-            target.idKelompok(),
-            target.nomorKelompok(),
-            target.topik(),
-            tanggal.toString(),
-            jamMulai.format(TIME_FMT),
-            jamSelesai.format(TIME_FMT),
-            ruangan,
-            durasi,
-            catatan != null && !catatan.isBlank() ? catatan.trim() : null,
-            kodeKelas,
-            namaMatkul,
-            anggotaItems
-        );
-        fallbackPresentasiById.put(newId, created);
-        return created;
     }
 
     private record RawCell(

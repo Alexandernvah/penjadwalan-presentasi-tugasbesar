@@ -201,15 +201,20 @@
     btnCloseFeedback.addEventListener('click', hideNotificationBanner);
   }
 
+  // Pesan galat dari server ({"message": ...}); bila tidak ada, pakai pesan umum.
+  async function readErrorMessage(response, fallbackMessage) {
+    try {
+      const data = await response.json();
+      if (data && data.message) return data.message;
+    } catch (ignored) {
+      // bukan JSON
+    }
+    return fallbackMessage;
+  }
+
   function getSelectedClassObj() {
     const idKelas = selectKelas && selectKelas.value ? parseInt(selectKelas.value, 10) : null;
-    return currentClasses.find(function (c) { return c.idKelas === idKelas; }) || currentClasses[0] || {
-      idKelas: 102,
-      idMatkul: 'IF3130',
-      namaMatkul: 'Jaringan Komputer',
-      kodeKelas: 'B',
-      ruanganDefault: 'Ruang 9122'
-    };
+    return currentClasses.find(function (c) { return c.idKelas === idKelas; }) || currentClasses[0] || null;
   }
 
   function getSelectedGroupObj() {
@@ -218,8 +223,8 @@
   }
 
   function formatCourseDisplay(kelas) {
-    if (!kelas) return 'IF3130 - Jaringan Komputer (Kelas B)';
-    return `${kelas.idMatkul || 'IF3130'} - ${kelas.namaMatkul || 'Jaringan Komputer'} (Kelas ${kelas.kodeKelas || 'B'})`;
+    if (!kelas) return '-';
+    return `${kelas.idMatkul || '-'} - ${kelas.namaMatkul || '-'} (Kelas ${kelas.kodeKelas || '-'})`;
   }
 
   function parseMinutes(timeStr) {
@@ -287,6 +292,11 @@
     const saved = getSavedSelection();
     await loadKelasList(saved.kelasId);
     const selectedClass = getSelectedClassObj();
+    if (!selectedClass) {
+      currentKelompokList = [];
+      renderGroupInfoCard();
+      return;
+    }
     const effectiveKelasId = selectKelas && selectKelas.value ? selectKelas.value : selectedClass.idKelas;
     await loadKelompokList(effectiveKelasId, saved.kelompokId);
   }
@@ -295,17 +305,19 @@
     const fallbackSelected = selectKelas && selectKelas.value ? selectKelas.value : null;
     const targetKelasId = preferredKelasId !== undefined ? preferredKelasId : fallbackSelected;
     try {
-      const authNidn = localStorage.getItem('auth_id');
-      const query = authNidn ? `?dosenId=${encodeURIComponent(authNidn)}` : '';
-      const response = await fetch(`/api/dosen/penjadwalan/kelas${query}`, {
+      // Identitas dosen ditentukan server dari sesi login.
+      const response = await fetch('/api/dosen/penjadwalan/kelas', {
         headers: { 'Accept': 'application/json' }
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response, `Daftar kelas gagal dimuat (HTTP ${response.status}).`));
+      }
       const list = await response.json();
-      currentClasses = Array.isArray(list) && list.length > 0 ? list : getFallbackClasses();
+      currentClasses = Array.isArray(list) ? list : [];
     } catch (err) {
-      console.warn('Menggunakan daftar kelas fallback:', err);
-      currentClasses = getFallbackClasses();
+      console.error('Gagal memuat daftar kelas:', err);
+      currentClasses = [];
+      showFeedback(err.message || 'Daftar kelas gagal dimuat.', true);
     }
 
     if (currentClasses.length > 0) {
@@ -326,6 +338,12 @@
         opt.textContent = formatCourseDisplay(c);
         selectKelas.appendChild(opt);
       });
+      if (currentClasses.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Belum ada kelas';
+        selectKelas.appendChild(opt);
+      }
       restoreSelectValue(selectKelas, targetKelasId);
     }
   }
@@ -335,23 +353,32 @@
       const response = await fetch(`/api/dosen/penjadwalan/kelas/${encodeURIComponent(idKelas)}/kelompok`, {
         headers: { 'Accept': 'application/json' }
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response, `Daftar kelompok gagal dimuat (HTTP ${response.status}).`));
+      }
       const data = await response.json();
-      currentKelompokList = Array.isArray(data) && data.length > 0 ? data : getFallbackKelompok(idKelas);
+      currentKelompokList = Array.isArray(data) ? data : [];
     } catch (err) {
-      console.warn('Menggunakan daftar kelompok fallback:', err);
-      currentKelompokList = getFallbackKelompok(idKelas);
+      console.error('Gagal memuat daftar kelompok:', err);
+      currentKelompokList = [];
+      showFeedback(err.message || 'Daftar kelompok gagal dimuat.', true);
     }
 
     if (selectKelompok) {
       selectKelompok.innerHTML = '';
       currentKelompokList.forEach(function (g) {
-        const noKel = g.noKelompok || g.nomorKelompok || 1;
+        const noKel = g.noKelompok || g.nomorKelompok || '-';
         const opt = document.createElement('option');
         opt.value = g.idKelompok;
         opt.textContent = `Kelompok ${noKel}`;
         selectKelompok.appendChild(opt);
       });
+      if (currentKelompokList.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Belum ada kelompok';
+        selectKelompok.appendChild(opt);
+      }
 
       restoreSelectValue(selectKelompok, preserveKelompokId);
     }
@@ -385,7 +412,7 @@
       return;
     }
 
-    const noKel = group.noKelompok || group.nomorKelompok || 1;
+    const noKel = group.noKelompok || group.nomorKelompok || '-';
     if (titleInformasiKelompok) {
       titleInformasiKelompok.textContent = `Informasi Kelompok ${noKel}`;
     }
@@ -438,7 +465,7 @@
     if (bannerJadwalAktif && teksJadwalAktif) {
       if (group.terjadwal && group.idPresentasi) {
         const hariStr = group.hariNama ? `${group.hariNama}, ` : '';
-        const ruanganStr = group.ruangan || kelas.ruanganDefault || 'Ruang 9122';
+        const ruanganStr = group.ruangan || (kelas && kelas.ruanganDefault) || '-';
         teksJadwalAktif.textContent = `${hariStr}${group.tanggal || ''} (${group.jamMulai || ''} - ${group.jamSelesai || ''} WIB) di ${ruanganStr}`;
         bannerJadwalAktif.classList.remove('hidden');
       } else {
@@ -469,7 +496,7 @@
     btnBatalkanJadwalAktif.addEventListener('click', function () {
       const group = getSelectedGroupObj();
       if (!group || !group.idPresentasi) return;
-      openModalBatal(group.idPresentasi, group.noKelompok || group.nomorKelompok || 1);
+      openModalBatal(group.idPresentasi, group.noKelompok || group.nomorKelompok || '-');
     });
   }
 
@@ -480,6 +507,14 @@
   function openModalVisualisasi() {
     if (!modalVisualisasi) return;
     hideNotificationBanner();
+    if (!getSelectedClassObj()) {
+      showFeedback('Belum ada kelas yang bisa dijadwalkan.', true);
+      return;
+    }
+    if (!getSelectedGroupObj()) {
+      showFeedback('Kelas ini belum memiliki kelompok. Buat kelompok terlebih dahulu di menu Kelola Kelompok.', true);
+      return;
+    }
     modalVisualisasi.classList.add('active');
     loadWeeklyMatrixData();
   }
@@ -554,16 +589,21 @@
 
     const kelas = getSelectedClassObj();
     const group = getSelectedGroupObj();
-    const idKelas = kelas ? kelas.idKelas : 102;
-    const idKelompok = group ? group.idKelompok : 1;
+    if (!kelas) {
+      tbodyMatriksMingguan.innerHTML = '<tr><td colspan="6" class="dosen-course-empty">Belum ada kelas yang dipilih.</td></tr>';
+      if (tableEl) tableEl.classList.remove('is-loading');
+      return;
+    }
 
     try {
       const params = new URLSearchParams({
-        idKelas: String(idKelas),
-        idKelompok: String(idKelompok),
-        mode: activeMode,
-        durasiMenit: String((group && group.durasiMenit) ? group.durasiMenit : 30)
+        idKelas: String(kelas.idKelas),
+        mode: activeMode
       });
+      if (group) {
+        params.set('idKelompok', String(group.idKelompok));
+        if (group.durasiMenit) params.set('durasiMenit', String(group.durasiMenit));
+      }
       if (activeTanggalMulai) {
         params.set('tanggalMulai', activeTanggalMulai);
       }
@@ -572,7 +612,9 @@
         headers: { 'Accept': 'application/json' },
         signal: currentAbortController.signal
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response, 'Gagal memuat matriks jadwal gabungan.'));
+      }
       const data = await response.json();
 
       if (currentRequestId === latestMatrixRequestId) {
@@ -586,7 +628,14 @@
       console.warn('Gagal mengambil matriks mingguan dari API:', err);
       if (currentRequestId === latestMatrixRequestId) {
         if (!hasExistingRows) {
-          tbodyMatriksMingguan.innerHTML = '<tr><td colspan="6" class="dosen-course-empty">Gagal memuat matriks jadwal gabungan.</td></tr>';
+          tbodyMatriksMingguan.innerHTML = '';
+          const row = document.createElement('tr');
+          const cell = document.createElement('td');
+          cell.colSpan = 6;
+          cell.className = 'dosen-course-empty';
+          cell.textContent = err.message || 'Gagal memuat matriks jadwal gabungan.';
+          row.appendChild(cell);
+          tbodyMatriksMingguan.appendChild(row);
         }
       }
     } finally {
@@ -650,7 +699,7 @@
           bindCellClick(td, function () {
             if (sel.idPresentasiTerjadwal) {
               const group = getSelectedGroupObj();
-              const noKel = (group && (group.noKelompok || group.nomorKelompok)) || (currentWeeklyMatrix && currentWeeklyMatrix.noKelompok) || 1;
+              const noKel = (group && (group.noKelompok || group.nomorKelompok)) || (currentWeeklyMatrix && currentWeeklyMatrix.noKelompok) || '-';
               openModalBatal(sel.idPresentasiTerjadwal, noKel);
             }
           });
@@ -938,12 +987,21 @@
   async function submitPresentasiSchedule(tanggal, jamMulai, jamSelesai, forceOverride) {
     const kelas = getSelectedClassObj();
     const group = getSelectedGroupObj();
-    if (!group) return;
+    if (!kelas || !group) return;
 
-    const preservedKelasId = selectKelas && selectKelas.value ? selectKelas.value : (kelas ? kelas.idKelas : 102);
+    // Ruangan presentasi mengikuti ruangan kuliah kelas; tanpa jadwal kuliah, ruangan tidak diketahui.
+    const ruangan = kelas.ruanganDefault;
+    if (!ruangan) {
+      closeModalSlotAman();
+      closeModalPeringatanBentrok();
+      closeModalVisualisasi();
+      showFeedback('Ruangan kelas ini belum diketahui karena jadwal kuliahnya belum diimpor oleh admin.', true);
+      return;
+    }
+
+    const preservedKelasId = selectKelas && selectKelas.value ? selectKelas.value : kelas.idKelas;
     const preservedKelompokId = selectKelompok && selectKelompok.value ? selectKelompok.value : group.idKelompok;
     const durasi = group.durasiMenit || 30;
-    const ruangan = kelas && kelas.ruanganDefault ? kelas.ruanganDefault : 'Ruang 9122';
 
     // If this group already has an active presentation, delete it first when rescheduling
     if (group.terjadwal && group.idPresentasi) {
@@ -957,7 +1015,7 @@
     }
 
     const payload = {
-      idKelas: kelas ? kelas.idKelas : 102,
+      idKelas: kelas.idKelas,
       idKelompok: group.idKelompok,
       tanggal: tanggal,
       jamMulai: jamMulai,
@@ -988,7 +1046,7 @@
       }
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        throw new Error(await readErrorMessage(response, 'Gagal menyimpan jadwal presentasi. Silakan coba kembali.'));
       }
 
       const saved = await response.json();
@@ -996,7 +1054,7 @@
       closeModalPeringatanBentrok();
       closeModalVisualisasi();
 
-      const noKel = group.noKelompok || group.nomorKelompok || 1;
+      const noKel = group.noKelompok || group.nomorKelompok || '-';
       showFeedback(
         `Jadwal presentasi Kelompok ${noKel} berhasil disimpan pada ${saved.tanggal} (${saved.jamMulai} - ${saved.jamSelesai} WIB) di ${saved.ruangan}.`,
         false
@@ -1008,13 +1066,13 @@
       console.error('Gagal menyimpan jadwal presentasi:', err);
       closeModalSlotAman();
       closeModalPeringatanBentrok();
-      showFeedback('Gagal menyimpan jadwal presentasi. Silakan coba kembali.', true);
+      showFeedback(err.message || 'Gagal menyimpan jadwal presentasi. Silakan coba kembali.', true);
     }
   }
 
   function openModalBatal(idPresentasi, noKelompok) {
     if (!modalKonfirmasiBatal || !idPresentasi) return;
-    presentasiToCancel = { idPresentasi: idPresentasi, noKelompok: noKelompok || 1 };
+    presentasiToCancel = { idPresentasi: idPresentasi, noKelompok: noKelompok || '-' };
     if (batalGroupNameEl) {
       batalGroupNameEl.textContent = `Kelompok ${presentasiToCancel.noKelompok}`;
     }
@@ -1038,7 +1096,7 @@
 
       const kelas = getSelectedClassObj();
       const group = getSelectedGroupObj();
-      const preservedKelasId = selectKelas && selectKelas.value ? selectKelas.value : (kelas ? kelas.idKelas : 102);
+      const preservedKelasId = selectKelas && selectKelas.value ? selectKelas.value : (kelas ? kelas.idKelas : null);
       const preservedKelompokId = selectKelompok && selectKelompok.value ? selectKelompok.value : (group ? group.idKelompok : null);
 
       try {
@@ -1046,14 +1104,14 @@
           method: 'DELETE'
         });
         if (!response.ok && response.status !== 204) {
-          throw new Error(`HTTP ${response.status}`);
+          throw new Error(await readErrorMessage(response, 'Gagal membatalkan jadwal presentasi.'));
         }
         showFeedback(`Jadwal presentasi Kelompok ${target.noKelompok} berhasil dibatalkan.`, false);
         await loadKelompokList(preservedKelasId, preservedKelompokId);
         await loadWeeklyMatrixData();
       } catch (err) {
         console.error('Gagal membatalkan jadwal:', err);
-        showFeedback('Gagal membatalkan jadwal presentasi.', true);
+        showFeedback(err.message || 'Gagal membatalkan jadwal presentasi.', true);
       }
     });
   }
@@ -1085,83 +1143,6 @@
       }
     }
   });
-
-  function getFallbackClasses() {
-    return [
-      {
-        idKelas: 102,
-        idMatkul: 'IF3130',
-        namaMatkul: 'Jaringan Komputer',
-        kodeKelas: 'B',
-        sks: 3,
-        ruanganDefault: 'Ruang 9122',
-        namaDosen: 'Dr. Budi Santoso',
-        emailDosen: 'budi.santoso@unpar.ac.id'
-      },
-      {
-        idKelas: 101,
-        idMatkul: 'IF2110',
-        namaMatkul: 'Algoritma dan Struktur Data',
-        kodeKelas: 'A',
-        sks: 4,
-        ruanganDefault: 'Lab Komputer 1',
-        namaDosen: 'Dr. Budi Santoso',
-        emailDosen: 'budi.santoso@unpar.ac.id'
-      }
-    ];
-  }
-
-  function getFallbackKelompok(idKelas) {
-    if (Number(idKelas) === 101) {
-      return [
-        {
-          idKelompok: 11,
-          noKelompok: 1,
-          nomorKelompok: 1,
-          topik: 'Visualisasi Struktur Data Pohon Berimbang',
-          batasKapasitas: 4,
-          durasiMenit: 30,
-          terjadwal: false,
-          anggota: [
-            { npm: '6182201001', nama: 'Dimas Pratama', isKetua: true },
-            { npm: '6182201002', nama: 'Evelyn Wijaya', isKetua: false },
-            { npm: '6182201003', nama: 'Farhan Akbar', isKetua: false }
-          ]
-        }
-      ];
-    }
-    return [
-      {
-        idKelompok: 1,
-        noKelompok: 1,
-        nomorKelompok: 1,
-        topik: 'Sistem Pendeteksi Intrusi Jaringan',
-        batasKapasitas: 4,
-        durasiMenit: 30,
-        terjadwal: false,
-        anggota: [
-          { npm: '6182101041', nama: 'Budi', isKetua: true },
-          { npm: '6182101044', nama: 'Citra', isKetua: false },
-          { npm: '6182101034', nama: 'Andi', isKetua: false }
-        ]
-      },
-      {
-        idKelompok: 2,
-        noKelompok: 2,
-        nomorKelompok: 2,
-        topik: 'Perancangan Topologi Jaringan Kampus',
-        batasKapasitas: 4,
-        durasiMenit: 30,
-        terjadwal: false,
-        anggota: [
-          { npm: '6182101001', nama: 'Andi Saputra', isKetua: true },
-          { npm: '6182101002', nama: 'Nurul Hidayah', isKetua: false },
-          { npm: '6182101003', nama: 'Rizky Maulana', isKetua: false },
-          { npm: '6182101004', nama: 'Salsabila Putri', isKetua: false }
-        ]
-      }
-    ];
-  }
 
   document.addEventListener('DOMContentLoaded', initializePage);
 })();

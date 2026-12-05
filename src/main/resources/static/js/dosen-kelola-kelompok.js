@@ -63,8 +63,53 @@
   const btnConfirmDelete = document.getElementById('btn-confirm-delete');
   let groupToDelete = null;
 
-  // Current kelompok cache for fallback / local state updates
+  // Cache daftar kelompok yang terakhir dimuat dari server
   let currentKelompokList = [];
+
+  // Banner galat tingkat halaman (di atas daftar kelompok)
+  function showPageError(message) {
+    if (!containerKelompok || !containerKelompok.parentNode) return;
+    let banner = document.getElementById('kk-page-error');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'kk-page-error';
+      banner.className = 'dosen-feedback-banner banner-danger';
+      banner.setAttribute('role', 'alert');
+      const content = document.createElement('div');
+      content.className = 'dosen-feedback-banner-content';
+      const text = document.createElement('span');
+      text.id = 'kk-page-error-text';
+      content.appendChild(text);
+      banner.appendChild(content);
+      containerKelompok.parentNode.insertBefore(banner, containerKelompok);
+    }
+    document.getElementById('kk-page-error-text').textContent = message;
+    banner.classList.remove('hidden');
+  }
+
+  function hidePageError() {
+    const banner = document.getElementById('kk-page-error');
+    if (banner) banner.classList.add('hidden');
+  }
+
+  async function readErrorMessage(response, fallbackMessage) {
+    try {
+      const data = await response.json();
+      if (data && data.message) return data.message;
+    } catch (ignored) {
+      // bukan JSON
+    }
+    return fallbackMessage;
+  }
+
+  function showListMessage(message) {
+    if (!containerKelompok) return;
+    containerKelompok.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'dosen-course-empty';
+    box.textContent = message;
+    containerKelompok.appendChild(box);
+  }
 
   // Modal Control - Tambah
   function showModalError(bannerId, textId, message) {
@@ -205,29 +250,29 @@
   // Load Classes into Filter
   async function loadClasses() {
     try {
-      const authNidn = (typeof API !== 'undefined' && API.getToken) ? localStorage.getItem('auth_id') : null;
-      const queryParam = authNidn ? `?dosenId=${encodeURIComponent(authNidn)}` : '';
-
-      const response = await fetch(`/api/dosen/dashboard/summary${queryParam}`);
-      if (response.ok) {
-        const data = await response.json();
-        if (data.namaDosen) {
-          const topbarName = document.getElementById('topbar-lecturer-name');
-          const dropdownName = document.getElementById('dropdown-lecturer-name');
-          const dropdownEmail = document.getElementById('dropdown-lecturer-email');
-          if (topbarName) topbarName.textContent = data.namaDosen;
-          if (dropdownName) dropdownName.textContent = data.namaDosen;
-          if (dropdownEmail && data.email) dropdownEmail.textContent = data.email;
-        }
-
-        const classes = data.mataKuliahAjar || [];
-        populateClassDropdown(classes);
-      } else {
-        populateFallbackClasses();
+      // Identitas dosen ditentukan server dari sesi login.
+      const response = await fetch('/api/dosen/dashboard/summary', {
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response, `Daftar kelas gagal dimuat (HTTP ${response.status}).`));
       }
+
+      const data = await response.json();
+      if (data.namaDosen) {
+        const topbarName = document.getElementById('topbar-lecturer-name');
+        const dropdownName = document.getElementById('dropdown-lecturer-name');
+        const dropdownEmail = document.getElementById('dropdown-lecturer-email');
+        if (topbarName) topbarName.textContent = data.namaDosen;
+        if (dropdownName) dropdownName.textContent = data.namaDosen;
+        if (dropdownEmail && data.email) dropdownEmail.textContent = data.email;
+      }
+
+      populateClassDropdown(data.mataKuliahAjar || []);
     } catch (err) {
-      console.warn('Fallback loading class list:', err);
-      populateFallbackClasses();
+      console.error('Gagal memuat daftar kelas:', err);
+      populateClassDropdown([]);
+      showPageError(err.message || 'Daftar kelas gagal dimuat.');
     }
   }
 
@@ -235,35 +280,27 @@
     if (!selectKelas) return;
     selectKelas.innerHTML = '';
 
-    if (!classes || classes.length === 0) {
-      populateFallbackClasses();
+    const seen = new Set();
+    (classes || []).forEach(function (c) {
+      if (c.idKelas == null || seen.has(c.idKelas)) return;
+      seen.add(c.idKelas);
+      const opt = document.createElement('option');
+      opt.value = c.idKelas;
+      const kls = c.kodeKelas ? `Kelas ${c.kodeKelas}` : 'Kelas -';
+      opt.textContent = `${c.idMatkul || '-'} - ${c.namaMatkul || '-'} (${kls})`;
+      selectKelas.appendChild(opt);
+    });
+
+    if (seen.size === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Belum ada kelas';
+      selectKelas.appendChild(opt);
+      currentKelompokList = [];
+      showListMessage('Anda belum memiliki kelas pada semester ini.');
       return;
     }
 
-    const seen = new Set();
-    classes.forEach(function (c) {
-      const classId = c.idKelas || 102;
-      if (!seen.has(classId)) {
-        seen.add(classId);
-        const opt = document.createElement('option');
-        opt.value = classId;
-        const code = c.idMatkul || 'IF3130';
-        const name = c.namaMatkul || 'Jaringan Komputer';
-        const kls = c.kodeKelas ? `Kelas ${c.kodeKelas}` : 'Kelas B';
-        opt.textContent = `${code} - ${name} (${kls})`;
-        selectKelas.appendChild(opt);
-      }
-    });
-
-    loadKelompokData(selectKelas.value);
-  }
-
-  function populateFallbackClasses() {
-    if (!selectKelas) return;
-    selectKelas.innerHTML = `
-      <option value="102">IF3130 - Jaringan Komputer (Kelas B)</option>
-      <option value="101">IF2110 - Algoritma dan Struktur Data (Kelas A)</option>
-    `;
     loadKelompokData(selectKelas.value);
   }
 
@@ -273,22 +310,27 @@
     if (!containerKelompok) return;
     containerKelompok.innerHTML = '<div class="dosen-course-empty">Memuat daftar kelompok...</div>';
 
+    if (!kelasId) {
+      currentKelompokList = [];
+      showListMessage('Pilih kelas terlebih dahulu.');
+      return;
+    }
+
     try {
-      const q = kelasId ? `?kelasId=${encodeURIComponent(kelasId)}` : '';
-      const response = await fetch(`/api/dosen/kelompok${q}`);
+      const response = await fetch(`/api/dosen/kelompok?kelasId=${encodeURIComponent(kelasId)}`);
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        throw new Error(await readErrorMessage(response, `Daftar kelompok gagal dimuat (HTTP ${response.status}).`));
       }
 
+      hidePageError();
       const list = await response.json();
       currentKelompokList = Array.isArray(list) ? list : [];
       renderKelompokCards(currentKelompokList);
     } catch (err) {
       console.error('Error fetching kelompok:', err);
-      // ONLY use local mock data if offline or network connection failure
-      currentKelompokList = getFallbackKelompok();
-      renderKelompokCards(currentKelompokList);
+      currentKelompokList = [];
+      showListMessage(err.message || 'Daftar kelompok gagal dimuat.');
     }
   }
 
@@ -317,7 +359,7 @@
       card.className = 'dosen-kelompok-card';
       card.setAttribute('data-id', group.idKelompok);
 
-      const nomor = group.nomorKelompok || 1;
+      const nomor = group.nomorKelompok || '-';
       const topikRaw = group.topik || '';
       const kapasitas = group.batasKapasitas || 4;
       const durasi = (group.durasiMenit != null && group.durasiMenit > 0) ? `${group.durasiMenit} Menit` : '-';
@@ -498,7 +540,12 @@
       const topikDefaultInput = document.getElementById('input-topik-default');
       const topikVal = topikDefaultInput ? topikDefaultInput.value.trim() : '';
 
-      const currentClassId = selectKelas ? parseInt(selectKelas.value, 10) : 102;
+      const currentClassId = selectKelas ? parseInt(selectKelas.value, 10) : NaN;
+
+      if (isNaN(currentClassId)) {
+        showModalError('tambah-modal-error', 'tambah-modal-error-text', 'Pilih kelas terlebih dahulu.');
+        return;
+      }
 
       if (isNaN(jumlahKelompokVal) || jumlahKelompokVal <= 0) {
         showModalError('tambah-modal-error', 'tambah-modal-error-text', 'Jumlah kelompok minimal 1.');
@@ -535,62 +582,22 @@
           body: JSON.stringify(payload)
         });
 
-        if (response.status === 400) {
-          const errBody = await response.json().catch(() => ({}));
-          showModalError('tambah-modal-error', 'tambah-modal-error-text', errBody.message || 'Data kelompok tidak valid.');
-          return;
-        }
-
         if (!response.ok) {
-          throw new Error(`Gagal membuat batch kelompok (${response.status})`);
+          const message = await readErrorMessage(
+            response,
+            response.status === 400 ? 'Data kelompok tidak valid.' : `Gagal membuat kelompok (HTTP ${response.status}).`
+          );
+          showModalError('tambah-modal-error', 'tambah-modal-error-text', message);
+          return;
         }
 
         closeModal();
         loadKelompokData(currentClassId);
       } catch (err) {
-        console.error('Error generating batch kelompok, applying local fallback:', err);
-        // Fallback generator if offline / mock mode active
-        applyFallbackBatchCreate(currentClassId, jumlahKelompokVal, kapasitasVal, durasiVal, topikVal);
-        closeModal();
+        console.error('Error generating batch kelompok:', err);
+        showModalError('tambah-modal-error', 'tambah-modal-error-text', 'Gagal membuat kelompok. Periksa koneksi lalu coba lagi.');
       }
     });
-  }
-
-  function applyFallbackBatchCreate(classId, jumlah, kapasitas, durasi, defaultTopik) {
-    let currentCards = Array.from(containerKelompok.querySelectorAll('.dosen-kelompok-card'));
-    let maxNum = currentCards.reduce((acc, card) => {
-      const titleEl = card.querySelector('.dosen-card-title');
-      if (titleEl) {
-        const match = titleEl.textContent.match(/\d+/);
-        if (match) {
-          const num = parseInt(match[0], 10);
-          return Math.max(acc, num);
-        }
-      }
-      return acc;
-    }, 0);
-
-    const newGroups = [];
-    for (let i = 1; i <= jumlah; i++) {
-      const nomorBaru = maxNum + i;
-      const finalTopic = defaultTopik && defaultTopik.trim().length > 0
-        ? defaultTopik.trim()
-        : `Kelompok ${nomorBaru}`;
-
-      newGroups.push({
-        idKelompok: Date.now() + i,
-        nomorKelompok: nomorBaru,
-        topik: finalTopic,
-        batasKapasitas: kapasitas,
-        durasiMenit: durasi,
-        status: 'Menunggu Mahasiswa',
-        anggota: []
-      });
-    }
-
-    // Append fallback created groups
-    currentKelompokList = currentKelompokList.concat(newGroups);
-    renderKelompokCards(newGroups, true);
   }
 
   // Handle Edit Group Form Submission
@@ -631,7 +638,7 @@
         durasiMenit: durasiVal
       };
 
-      const currentClassId = selectKelas ? parseInt(selectKelas.value, 10) : 102;
+      const currentClassId = selectKelas ? parseInt(selectKelas.value, 10) : NaN;
 
       try {
         const response = await fetch(`/api/dosen/kelompok/${idVal}`, {
@@ -643,30 +650,20 @@
           body: JSON.stringify(payload)
         });
 
-        if (response.status === 400) {
-          const errBody = await response.json().catch(() => ({}));
-          showModalError('edit-modal-error', 'edit-modal-error-text', errBody.message || 'Data kelompok tidak valid.');
-          return;
-        }
-
         if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+          const message = await readErrorMessage(
+            response,
+            response.status === 400 ? 'Data kelompok tidak valid.' : `Gagal menyimpan perubahan (HTTP ${response.status}).`
+          );
+          showModalError('edit-modal-error', 'edit-modal-error-text', message);
+          return;
         }
 
         closeEditModal();
         loadKelompokData(currentClassId);
       } catch (err) {
-        console.warn('API update failed, updating local fallback state:', err);
-        const idx = currentKelompokList.findIndex(k => k.idKelompok === idVal);
-        if (idx !== -1) {
-          currentKelompokList[idx].topik = topikVal;
-          currentKelompokList[idx].batasKapasitas = kapasitasVal;
-          currentKelompokList[idx].durasiMenit = durasiVal;
-          const currAnggota = currentKelompokList[idx].anggota ? currentKelompokList[idx].anggota.length : 0;
-          currentKelompokList[idx].status = currAnggota >= kapasitasVal ? 'Lengkap' : 'Menunggu Mahasiswa';
-        }
-        closeEditModal();
-        renderKelompokCards(currentKelompokList);
+        console.error('Gagal memperbarui kelompok:', err);
+        showModalError('edit-modal-error', 'edit-modal-error-text', 'Gagal menyimpan perubahan. Periksa koneksi lalu coba lagi.');
       }
     });
   }
@@ -674,7 +671,7 @@
   // Handle Delete Group Execution
   async function executeDeleteKelompok(idKelompok) {
     if (!idKelompok) return;
-    const currentClassId = selectKelas ? parseInt(selectKelas.value, 10) : 102;
+    const currentClassId = selectKelas ? selectKelas.value : '';
 
     try {
       const response = await fetch(`/api/dosen/kelompok/${idKelompok}`, {
@@ -682,16 +679,15 @@
       });
 
       if (!response.ok && response.status !== 204) {
-        throw new Error(`HTTP ${response.status}`);
+        throw new Error(await readErrorMessage(response, `Gagal menghapus kelompok (HTTP ${response.status}).`));
       }
 
-      // Refresh directly from backend so state reflects actual database state without re-indexing
+      // Muat ulang dari server supaya tampilan sama dengan isi database (nomor kelompok tidak diurut ulang)
+      hidePageError();
       await loadKelompokData(currentClassId);
     } catch (err) {
-      console.warn('API delete request failed or backend running in fallback mode:', err);
-      // Offline fallback: preserve original group numbers, DO NOT re-number
-      currentKelompokList = currentKelompokList.filter(k => String(k.idKelompok) !== String(idKelompok));
-      renderKelompokCards(currentKelompokList);
+      console.error('Gagal menghapus kelompok:', err);
+      showPageError(err.message || 'Gagal menghapus kelompok.');
     }
   }
 
@@ -700,50 +696,6 @@
     selectKelas.addEventListener('change', function () {
       loadKelompokData(this.value);
     });
-  }
-
-  function getFallbackKelompok() {
-    return [
-      {
-        idKelompok: 1,
-        nomorKelompok: 1,
-        topik: 'Sistem Pendeteksi Intrusi Jaringan',
-        batasKapasitas: 4,
-        durasiMenit: 30,
-        status: 'Menunggu Mahasiswa',
-        anggota: [
-          { npm: '6182101041', nama: 'Budi' },
-          { npm: '6182101044', nama: 'Citra' },
-          { npm: '6182101034', nama: 'Andi' }
-        ]
-      },
-      {
-        idKelompok: 2,
-        nomorKelompok: 2,
-        topik: 'Perancangan Topologi Jaringan Kampus',
-        batasKapasitas: 4,
-        durasiMenit: 30,
-        status: 'Lengkap',
-        anggota: [
-          { npm: '6182101001', nama: 'Andi Saputra' },
-          { npm: '6182101002', nama: 'Nurul Hidayah' },
-          { npm: '6182101003', nama: 'Rizky Maulana' },
-          { npm: '6182101004', nama: 'Salsabila Putri' }
-        ]
-      },
-      {
-        idKelompok: 3,
-        nomorKelompok: 3,
-        topik: 'E-Commerce UMKM',
-        batasKapasitas: 5,
-        durasiMenit: 30,
-        status: 'Menunggu Mahasiswa',
-        anggota: [
-          { npm: '6182101015', nama: 'Hana' },
-          { npm: '6182101016', nama: 'Iqbal' }
-        ]
-      }
-    ];
   }
 
   // Initialize

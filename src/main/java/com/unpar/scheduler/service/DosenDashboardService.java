@@ -5,25 +5,24 @@ import com.unpar.scheduler.dto.dashboard.MataKuliahAjarItemDTO;
 import com.unpar.scheduler.model.entity.Dosen;
 import com.unpar.scheduler.model.entity.Kelas;
 import com.unpar.scheduler.model.entity.Kuliah;
+import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.repository.DosenRepository;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.KuliahRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Ringkasan dashboard dosen. Semua data berasal dari database: dosen yang tidak ditemukan menghasilkan galat,
+ * dan dosen tanpa kelas pada semester aktif menerima daftar kosong (bukan data contoh).
+ */
 @Service
 @Transactional(readOnly = true)
 public class DosenDashboardService {
-
-    private static final String DEFAULT_FALLBACK_NIDN = "1975031501";
-    private static final String DEFAULT_FALLBACK_NAME = "Dr. Budi Santoso";
-    private static final String DEFAULT_FALLBACK_EMAIL = "budi.santoso@unpar.ac.id";
-    private static final String DEFAULT_FALLBACK_SEMESTER = "25261";
 
     private final DosenRepository dosenRepository;
     private final KelasRepository kelasRepository;
@@ -40,129 +39,72 @@ public class DosenDashboardService {
     }
 
     public DosenDashboardSummaryDTO getDashboardSummary(String nidn) {
-        String targetNidn = (nidn != null && !nidn.trim().isEmpty()) ? nidn.trim() : DEFAULT_FALLBACK_NIDN;
-
-        Optional<Dosen> dosenOpt = dosenRepository.findByNomorIndukDosen(targetNidn);
-        if (dosenOpt.isEmpty()) {
-            String fallbackSemester = resolveActiveSemesterCode(null);
-            return buildFallbackSummary(targetNidn, DEFAULT_FALLBACK_NAME, DEFAULT_FALLBACK_EMAIL, fallbackSemester);
+        if (nidn == null || nidn.isBlank()) {
+            throw DosenException.badRequest("Identitas dosen tidak ditemukan. Silakan login ulang.");
         }
+        String targetNidn = nidn.trim();
+        Dosen dosen = dosenRepository.findByNomorIndukDosen(targetNidn)
+            .orElseThrow(() -> DosenException.notFound("Data dosen dengan NIDN " + targetNidn + " tidak ditemukan."));
 
-        Dosen dosen = dosenOpt.get();
-        String activeSemester = resolveActiveSemesterCode(dosen.getNomorIndukDosen());
-        List<Kelas> classes = kelasRepository.findClassesByLecturerAndSemester(dosen.getNomorIndukDosen(), activeSemester);
-
-        if (classes.isEmpty()) {
-            return buildFallbackSummary(
-                dosen.getNomorIndukDosen(),
-                dosen.getNama(),
-                dosen.getAkun() != null ? dosen.getAkun().getEmail() : DEFAULT_FALLBACK_EMAIL,
-                activeSemester
+        String email = dosen.getAkun() != null ? dosen.getAkun().getEmail() : null;
+        Optional<String> activeSemester = resolveActiveSemesterCode();
+        if (activeSemester.isEmpty()) {
+            return new DosenDashboardSummaryDTO(
+                dosen.getNomorIndukDosen(), dosen.getNama(), email, formatSemesterLabel(null), List.of()
             );
         }
 
         List<MataKuliahAjarItemDTO> items = new ArrayList<>();
-        for (Kelas kelas : classes) {
-            List<Kuliah> kuliahList = kuliahRepository.findByKelas_IdKelasAndDosenPengajar_NomorIndukDosen(
-                kelas.getIdKelas(),
-                dosen.getNomorIndukDosen()
-            );
-
-            if (!kuliahList.isEmpty()) {
-                for (Kuliah kuliah : kuliahList) {
-                    items.add(new MataKuliahAjarItemDTO(
-                        kelas.getIdKelas(),
-                        kelas.getMataKuliahBuka().getMatakuliah().getIdMatkul(),
-                        kelas.getMataKuliahBuka().getMatakuliah().getNama(),
-                        kelas.getKodeKelas(),
-                        kelas.getMataKuliahBuka().getMatakuliah().getSks(),
-                        kuliah.getRuangan(),
-                        kuliah.getHari(),
-                        kuliah.getJamMulai(),
-                        kuliah.getJamSelesai()
-                    ));
-                }
-            } else {
-                items.add(new MataKuliahAjarItemDTO(
-                    kelas.getIdKelas(),
-                    kelas.getMataKuliahBuka().getMatakuliah().getIdMatkul(),
-                    kelas.getMataKuliahBuka().getMatakuliah().getNama(),
-                    kelas.getKodeKelas(),
-                    kelas.getMataKuliahBuka().getMatakuliah().getSks(),
-                    "-",
-                    (short) 1,
-                    LocalTime.of(8, 0),
-                    LocalTime.of(10, 0)
-                ));
-            }
+        for (Kelas kelas : kelasRepository.findKelasDosenPadaSemester(dosen.getNomorIndukDosen(), activeSemester.get())) {
+            items.addAll(buildItems(kelas, dosen.getNomorIndukDosen()));
         }
-
-        String lecturerEmail = (dosen.getAkun() != null && dosen.getAkun().getEmail() != null)
-            ? dosen.getAkun().getEmail()
-            : DEFAULT_FALLBACK_EMAIL;
 
         return new DosenDashboardSummaryDTO(
             dosen.getNomorIndukDosen(),
             dosen.getNama(),
-            lecturerEmail,
-            formatSemesterLabel(activeSemester),
+            email,
+            formatSemesterLabel(activeSemester.get()),
             items
         );
     }
 
-    private String resolveActiveSemesterCode(String nidn) {
-        if (nidn != null && !nidn.isBlank()) {
-            Optional<String> lecturerSemester = kelasRepository.findLatestSemesterByLecturer(nidn);
-            if (lecturerSemester.isPresent() && !lecturerSemester.get().isBlank()) {
-                return lecturerSemester.get().trim();
-            }
+    /**
+     * Satu baris per jadwal kuliah. Dosen yang hanya penanggung jawab atau koordinator (tidak mengajar sendiri)
+     * melihat jadwal kuliah kelasnya. Kelas yang jadwalnya belum diimport tetap tampil, dengan ruangan dan waktu kosong.
+     */
+    private List<MataKuliahAjarItemDTO> buildItems(Kelas kelas, String nidn) {
+        MataKuliah mk = kelas.getMataKuliahBuka().getMatakuliah();
+
+        List<Kuliah> kuliahList = kuliahRepository.findByKelas_IdKelasAndDosenPengajar_NomorIndukDosen(kelas.getIdKelas(), nidn);
+        if (kuliahList.isEmpty()) {
+            kuliahList = kuliahRepository.findByKelas_IdKelas(kelas.getIdKelas());
         }
-        Optional<String> overallSemester = kelasRepository.findLatestSemesterOverall();
-        if (overallSemester.isPresent() && !overallSemester.get().isBlank()) {
-            return overallSemester.get().trim();
+
+        List<MataKuliahAjarItemDTO> items = new ArrayList<>();
+        if (kuliahList.isEmpty()) {
+            items.add(new MataKuliahAjarItemDTO(
+                kelas.getIdKelas(), mk.getIdMatkul(), mk.getNama(), kelas.getKodeKelas(), mk.getSks(),
+                null, null, null, null
+            ));
+            return items;
         }
-        return DEFAULT_FALLBACK_SEMESTER;
+        for (Kuliah kuliah : kuliahList) {
+            items.add(new MataKuliahAjarItemDTO(
+                kelas.getIdKelas(), mk.getIdMatkul(), mk.getNama(), kelas.getKodeKelas(), mk.getSks(),
+                kuliah.getRuangan(), kuliah.getHari(), kuliah.getJamMulai(), kuliah.getJamSelesai()
+            ));
+        }
+        return items;
+    }
+
+    /** Semester aktif = semester terbaru pada mata kuliah yang dibuka (sama dengan halaman admin dan mahasiswa). */
+    private Optional<String> resolveActiveSemesterCode() {
+        return kelasRepository.findLatestSemesterOverall()
+            .map(String::trim)
+            .filter(code -> !code.isEmpty());
     }
 
     public static String formatSemesterLabel(String kodeSemester) {
-        if (kodeSemester == null || kodeSemester.isBlank()) {
-            return SemesterAkademikResolver.formatSemesterLabel(DEFAULT_FALLBACK_SEMESTER);
-        }
         return SemesterAkademikResolver.formatSemesterLabel(kodeSemester);
-    }
-
-    private DosenDashboardSummaryDTO buildFallbackSummary(String nidn, String name, String email, String semesterCode) {
-        List<MataKuliahAjarItemDTO> fallbackItems = List.of(
-            new MataKuliahAjarItemDTO(
-                101,
-                "IF2110",
-                "Algoritma dan Struktur Data",
-                "A",
-                (short) 4,
-                "Lab Komputer 1",
-                (short) 1,
-                LocalTime.of(8, 0),
-                LocalTime.of(10, 30)
-            ),
-            new MataKuliahAjarItemDTO(
-                102,
-                "IF3130",
-                "Jaringan Komputer",
-                "B",
-                (short) 3,
-                "Ruang 9122",
-                (short) 3,
-                LocalTime.of(13, 0),
-                LocalTime.of(15, 30)
-            )
-        );
-
-        return new DosenDashboardSummaryDTO(
-            (nidn != null && !nidn.trim().isEmpty()) ? nidn : DEFAULT_FALLBACK_NIDN,
-            name,
-            email,
-            formatSemesterLabel(semesterCode),
-            fallbackItems
-        );
     }
 }

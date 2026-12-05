@@ -122,14 +122,14 @@
   function metaRow(iconName, text) {
     const row = el('div', 'jp-meta-row');
     row.appendChild(icon(iconName));
-    row.appendChild(el('span', null, text));
+    row.appendChild(el('span', null, text || '-'));
     return row;
   }
 
   function inlineMetaItem(iconName, text) {
     const item = el('span', 'jp-meta-inline-item');
     item.appendChild(icon(iconName));
-    item.appendChild(el('span', null, text));
+    item.appendChild(el('span', null, text || '-'));
     return item;
   }
 
@@ -406,7 +406,7 @@
     if (mahasiswaCourseCode) mahasiswaCourseCode.textContent = item.kodeMatkul;
     if (mahasiswaCourseClass) mahasiswaCourseClass.textContent = item.namaKelas;
     mahasiswaCourseTitle.textContent = item.namaMatkul;
-    mahasiswaCourseMeta.textContent = item.jadwalRingkas + ' | ' + item.ruangan;
+    mahasiswaCourseMeta.textContent = (item.jadwalRingkas || '-') + ' | ' + (item.ruangan || '-');
     mahasiswaCountBadge.textContent = item.jumlahMahasiswa + ' Mahasiswa';
     inputCariMahasiswa.value = '';
     renderStudentRows('');
@@ -421,7 +421,7 @@
     detailTopik.textContent = item.topik || 'Belum ada topik tugas besar';
     if (detailTanggal) detailTanggal.textContent = p.hari + ', ' + p.day + ' ' + p.bulanTitle + ' ' + p.year;
     detailWaktu.textContent = item.waktuMulai + ' \u2013 ' + item.waktuSelesai + ' WIB';
-    detailRuangan.textContent = item.ruangan;
+    detailRuangan.textContent = item.ruangan || '-';
 
     clear(detailAnggota);
     const anggota = item.anggotaKelompok || [];
@@ -501,14 +501,14 @@
 
   async function loadJadwalPribadi() {
     try {
-      const authNidn = localStorage.getItem('auth_id');
-      const queryParam = authNidn ? '?dosenId=' + encodeURIComponent(authNidn) : '';
-
-      const response = await fetch('/api/dosen/jadwal-pribadi' + queryParam, {
+      // Identitas dosen ditentukan server dari sesi login.
+      const response = await fetch('/api/dosen/jadwal-pribadi', {
         headers: { 'Accept': 'application/json' }
       });
       if (!response.ok) {
-        throw new Error('Gagal memuat jadwal pribadi (' + response.status + ')');
+        let detail = '';
+        try { detail = (await response.json()).message || ''; } catch (ignored) { /* bukan JSON */ }
+        throw new Error(detail || ('Gagal memuat jadwal pribadi (' + response.status + ')'));
       }
 
       const data = await response.json();
@@ -528,7 +528,7 @@
       renderPresentasi(presentasi);
     } catch (error) {
       console.error('Error fetching jadwal pribadi:', error);
-      showError('Jadwal pribadi gagal dimuat. Muat ulang halaman atau coba beberapa saat lagi.');
+      showError((error && error.message) || 'Jadwal pribadi gagal dimuat. Muat ulang halaman atau coba beberapa saat lagi.');
       updateCounts(0, 0, 0);
       clear(listRutin);
       clear(listUjian);

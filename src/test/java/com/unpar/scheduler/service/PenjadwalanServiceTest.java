@@ -1,12 +1,16 @@
 package com.unpar.scheduler.service;
 
+import com.unpar.scheduler.dto.dashboard.DosenDashboardSummaryDTO;
+import com.unpar.scheduler.dto.dashboard.MataKuliahAjarItemDTO;
 import com.unpar.scheduler.dto.penjadwalan.BarisMatriksMingguanDTO;
 import com.unpar.scheduler.dto.penjadwalan.CekBentrokRequestDTO;
 import com.unpar.scheduler.dto.penjadwalan.CekBentrokResponseDTO;
+import com.unpar.scheduler.dto.penjadwalan.KelasPenjadwalanDTO;
 import com.unpar.scheduler.dto.penjadwalan.KelompokPenjadwalanDTO;
 import com.unpar.scheduler.dto.penjadwalan.MatriksMingguanResponseDTO;
 import com.unpar.scheduler.dto.penjadwalan.MatriksPenjadwalanResponseDTO;
 import com.unpar.scheduler.dto.penjadwalan.PresentasiTerjadwalDTO;
+import com.unpar.scheduler.dto.penjadwalan.RuanganOptionDTO;
 import com.unpar.scheduler.dto.penjadwalan.SelMatriksMingguanDTO;
 import com.unpar.scheduler.dto.penjadwalan.SimpanPresentasiRequestDTO;
 import com.unpar.scheduler.model.entity.Akun;
@@ -20,6 +24,7 @@ import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.model.entity.MataKuliahBuka;
 import com.unpar.scheduler.model.entity.PesertaKelas;
 import com.unpar.scheduler.model.entity.Presentasi;
+import com.unpar.scheduler.model.entity.Ujian;
 import com.unpar.scheduler.repository.AnggotaKelompokRepository;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.KelompokRepository;
@@ -31,6 +36,7 @@ import com.unpar.scheduler.repository.UjianRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.http.HttpStatus;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -43,11 +49,14 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -540,5 +549,168 @@ class PenjadwalanServiceTest {
         ));
         assertEquals(45, saved.durasiMenit());
         assertEquals("09:45", saved.jamSelesai());
+    }
+
+    // ---------------------------------------------------------------------
+    // Tanpa data karangan: validasi, 404, dan keadaan kosong
+    // ---------------------------------------------------------------------
+
+    @Test
+    void testDaftarKelasDosenUsesSummaryAndLeavesMissingRoomEmpty() {
+        when(dosenDashboardService.getDashboardSummary("1975031501")).thenReturn(new DosenDashboardSummaryDTO(
+            "1975031501", "Dr. Budi Santoso", "budi.santoso@unpar.ac.id", "Semester Ganjil 2025/2026",
+            List.of(
+                new MataKuliahAjarItemDTO(102, "IF3130", "Jaringan Komputer", "B", (short) 3, null, null, null, null),
+                new MataKuliahAjarItemDTO(105, "IF2110", "Algoritma dan Struktur Data", "A", (short) 4, "-", null, null, null),
+                new MataKuliahAjarItemDTO(105, "IF2110", "Algoritma dan Struktur Data", "A", (short) 4, "Ruang 9013", (short) 1,
+                    LocalTime.of(8, 0), LocalTime.of(10, 0))
+            )
+        ));
+
+        List<KelasPenjadwalanDTO> kelas = penjadwalanService.getDaftarKelasDosen("1975031501");
+
+        assertEquals(2, kelas.size());
+        assertEquals(102, kelas.get(0).idKelas());
+        assertNull(kelas.get(0).ruanganDefault());
+        assertEquals("Dr. Budi Santoso", kelas.get(0).namaDosen());
+        assertEquals("budi.santoso@unpar.ac.id", kelas.get(0).emailDosen());
+        assertEquals("Ruang 9013", kelas.get(1).ruanganDefault());
+    }
+
+    @Test
+    void testDaftarKelasDosenIsEmptyWhenLecturerHasNoClasses() {
+        when(dosenDashboardService.getDashboardSummary("1975031501")).thenReturn(new DosenDashboardSummaryDTO(
+            "1975031501", "Dr. Budi Santoso", null, "Semester Ganjil 2025/2026", Collections.emptyList()
+        ));
+
+        assertTrue(penjadwalanService.getDaftarKelasDosen("1975031501").isEmpty());
+    }
+
+    @Test
+    void testDaftarRuanganComesOnlyFromDatabaseRooms() {
+        when(kuliahRepository.findDistinctRuangan()).thenReturn(List.of("Ruang 9013", "-", " "));
+        when(ujianRepository.findDistinctRuangan()).thenReturn(List.of("Ruang 9013", "Lab Komputer 1"));
+        when(presentasiRepository.findDistinctRuangan()).thenReturn(Collections.emptyList());
+
+        List<RuanganOptionDTO> rooms = penjadwalanService.getDaftarRuangan();
+
+        assertEquals(List.of("Lab Komputer 1", "Ruang 9013"), rooms.stream().map(RuanganOptionDTO::kodeRuangan).toList());
+    }
+
+    @Test
+    void testKelompokListIsEmptyForClassWithoutGroups() {
+        assertTrue(penjadwalanService.getKelompokByKelas(102).isEmpty());
+    }
+
+    @Test
+    void testWeeklyMatrixRequiresExistingClass() {
+        LocalDate monday = LocalDate.of(2026, 10, 5);
+
+        DosenException tanpaKelas = assertThrows(DosenException.class, () ->
+            penjadwalanService.getMatriksMingguan(null, null, "REGULER", monday, "1975031501"));
+        DosenException tidakAda = assertThrows(DosenException.class, () ->
+            penjadwalanService.getMatriksMingguan(999, null, "REGULER", monday, "1975031501"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, tanpaKelas.getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, tidakAda.getStatus());
+    }
+
+    @Test
+    void testWeeklyMatrixForClassWithoutGroupsDoesNotInventAGroupOrRoom() {
+        LocalDate monday = LocalDate.of(2026, 10, 5);
+        when(kelasRepository.findByIdWithDetails(102)).thenReturn(Optional.of(kelasJarkom));
+
+        MatriksMingguanResponseDTO matrix = penjadwalanService.getMatriksMingguan(102, null, "REGULER", monday, "1975031501");
+
+        assertNull(matrix.idKelompok());
+        assertEquals(0, matrix.noKelompok());
+        assertNull(matrix.ruanganDefault());
+        assertEquals("IF3130", matrix.idMatkul());
+        assertEquals("IF3130 - Jaringan Komputer (Kelas B)", matrix.namaKelas());
+        assertEquals(5, matrix.hariList().size());
+        assertEquals(11, matrix.barisList().size());
+    }
+
+    @Test
+    void testExamWeekOpensOnTheEarliestExamOfTheClassSemester() {
+        Ujian utsPertama = new Ujian(1, mkbJarkom, "UTS", LocalDate.of(2026, 10, 21),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9013");
+        Ujian utsKedua = new Ujian(2, mkbJarkom, "UTS", LocalDate.of(2026, 10, 27),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9013");
+        Ujian uas = new Ujian(3, mkbJarkom, "UAS", LocalDate.of(2026, 12, 9),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9013");
+        when(kelasRepository.findByIdWithDetails(102)).thenReturn(Optional.of(kelasJarkom));
+        when(ujianRepository.findBySemesterWithDetails("25261")).thenReturn(List.of(utsKedua, uas, utsPertama));
+
+        MatriksMingguanResponseDTO uts = penjadwalanService.getMatriksMingguan(102, null, "UTS", null, "1975031501");
+        MatriksMingguanResponseDTO diminta = penjadwalanService.getMatriksMingguan(
+            102, null, "UTS", LocalDate.of(2026, 11, 4), "1975031501");
+
+        assertEquals("2026-10-19", uts.tanggalMulai());
+        assertEquals("2026-11-02", diminta.tanggalMulai());
+    }
+
+    @Test
+    void testCekBentrokRejectsMissingOrMalformedInput() {
+        String nidn = "1975031501";
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.cekBentrok(
+            new CekBentrokRequestDTO(null, 1, "Ruang 9122", "2026-10-05", "08:00", 30, nidn)));
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.cekBentrok(
+            new CekBentrokRequestDTO(102, 1, " ", "2026-10-05", "08:00", 30, nidn)));
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.cekBentrok(
+            new CekBentrokRequestDTO(102, 1, "Ruang 9122", null, "08:00", 30, nidn)));
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.cekBentrok(
+            new CekBentrokRequestDTO(102, 1, "Ruang 9122", "05-10-2026", "08:00", 30, nidn)));
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.cekBentrok(
+            new CekBentrokRequestDTO(102, 1, "Ruang 9122", "2026-10-05", null, 30, nidn)));
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.cekBentrok(
+            new CekBentrokRequestDTO(102, 1, "Ruang 9122", "2026-10-05", "8 pagi", 30, nidn)));
+    }
+
+    @Test
+    void testCekBentrokForUnknownClassIsNotFound() {
+        DosenException ex = assertThrows(DosenException.class, () -> penjadwalanService.cekBentrok(
+            new CekBentrokRequestDTO(999, 1, "Ruang 9122", "2026-10-05", "08:00", 30, "1975031501")));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void testSimpanPresentasiForUnknownGroupIsNotFound() {
+        DosenException ex = assertThrows(DosenException.class, () -> penjadwalanService.simpanPresentasi(
+            new SimpanPresentasiRequestDTO(102, 99, "Ruang 9122", null, "2026-10-05", "08:00", null, 30, null, false, "1975031501")));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(presentasiRepository, never()).save(any(Presentasi.class));
+    }
+
+    @Test
+    void testSimpanPresentasiRejectsWrongClassAndMissingFields() {
+        when(kelompokRepository.findById(1)).thenReturn(Optional.of(kelompok1));
+
+        // kelompok 1 milik kelas 102, bukan 105
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.simpanPresentasi(
+            new SimpanPresentasiRequestDTO(105, 1, "Ruang 9122", null, "2026-10-05", "08:00", null, 30, null, false, "1975031501")));
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.simpanPresentasi(
+            new SimpanPresentasiRequestDTO(102, 1, null, null, "2026-10-05", "08:00", null, 30, null, false, "1975031501")));
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.simpanPresentasi(
+            new SimpanPresentasiRequestDTO(102, 1, "Ruang 9122", null, null, "08:00", null, 30, null, false, "1975031501")));
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.simpanPresentasi(
+            new SimpanPresentasiRequestDTO(102, 1, "Ruang 9122", null, "2026-10-05", null, null, 30, null, false, "1975031501")));
+
+        verify(presentasiRepository, never()).save(any(Presentasi.class));
+    }
+
+    @Test
+    void testHapusPresentasiOnlyDeletesExistingRows() {
+        when(presentasiRepository.existsById(7)).thenReturn(true);
+        when(presentasiRepository.existsById(8)).thenReturn(false);
+
+        penjadwalanService.hapusPresentasi(7);
+        penjadwalanService.hapusPresentasi(8);
+
+        verify(presentasiRepository).deleteById(7);
+        verify(presentasiRepository, never()).deleteById(8);
+        assertThrows(IllegalArgumentException.class, () -> penjadwalanService.hapusPresentasi(null));
     }
 }

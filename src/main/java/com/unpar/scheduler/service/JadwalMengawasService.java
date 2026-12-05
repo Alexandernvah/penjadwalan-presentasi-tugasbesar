@@ -43,8 +43,6 @@ import java.util.Set;
 @Transactional
 public class JadwalMengawasService {
 
-    private static final String DEFAULT_NIDN = "1975031501";
-    private static final String DEFAULT_SEMESTER = "26271";
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static final String[] NAMA_HARI = {
         "", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"
@@ -76,7 +74,17 @@ public class JadwalMengawasService {
     @Transactional(readOnly = true)
     public JadwalMengawasResponseDTO getJadwalMengawas(String nidn) {
         String targetNidn = normalizeNidn(nidn);
-        String activeSemester = resolveActiveSemesterCode(targetNidn);
+        Optional<String> semesterOpt = resolveActiveSemesterCode();
+        if (semesterOpt.isEmpty()) {
+            return new JadwalMengawasResponseDTO(
+                DosenDashboardService.formatSemesterLabel(null),
+                null,
+                Collections.emptyList(),
+                Collections.emptyList(),
+                Collections.emptyList()
+            );
+        }
+        String activeSemester = semesterOpt.get();
         String semesterLabel = DosenDashboardService.formatSemesterLabel(activeSemester);
 
         List<Ujian> exams = new ArrayList<>(ujianRepository.findBySemesterWithDetails(activeSemester));
@@ -120,7 +128,7 @@ public class JadwalMengawasService {
             String namaMatkul = mk != null ? mk.getNama() : "-";
             String namaKelas = (mkb != null && namaKelasByMatkulBukaId.containsKey(mkb.getIdMatkulBuka()))
                 ? namaKelasByMatkulBukaId.get(mkb.getIdMatkulBuka())
-                : "Kelas A";
+                : "-";
 
             List<DosenRingkasDTO> pengawasList = new ArrayList<>(
                 proctorsByExam.getOrDefault(ujian.getIdUjian(), Collections.emptyMap()).values()
@@ -583,22 +591,18 @@ public class JadwalMengawasService {
         pengawasUjianRepository.deleteById(new PengawasUjianId(idUjian, nidn));
     }
 
-    private String resolveActiveSemesterCode(String nidn) {
-        if (nidn != null && !nidn.isBlank()) {
-            Optional<String> lecturerSemester = kelasRepository.findLatestSemesterByLecturer(nidn);
-            if (lecturerSemester.isPresent() && !lecturerSemester.get().isBlank()) {
-                return lecturerSemester.get().trim();
-            }
-        }
-        Optional<String> overallSemester = kelasRepository.findLatestSemesterOverall();
-        if (overallSemester.isPresent() && !overallSemester.get().isBlank()) {
-            return overallSemester.get().trim();
-        }
-        return DEFAULT_SEMESTER;
+    /** Semester aktif = semester terbaru pada mata kuliah yang dibuka (sama dengan halaman admin dan mahasiswa). */
+    private Optional<String> resolveActiveSemesterCode() {
+        return kelasRepository.findLatestSemesterOverall()
+            .map(String::trim)
+            .filter(code -> !code.isEmpty());
     }
 
     private static String normalizeNidn(String nidn) {
-        return (nidn != null && !nidn.isBlank()) ? nidn.trim() : DEFAULT_NIDN;
+        if (nidn == null || nidn.isBlank()) {
+            throw DosenException.badRequest("Identitas dosen tidak ditemukan. Silakan login ulang.");
+        }
+        return nidn.trim();
     }
 
     private static String safeTrim(String value) {

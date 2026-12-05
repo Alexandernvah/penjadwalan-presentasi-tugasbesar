@@ -153,7 +153,7 @@ class AuthServiceTest {
             req
         );
         assertEquals(HttpStatus.OK, loginRes.getStatusCode());
-        assertEquals("1975031501", AuthenticatedUserHelper.resolveDosenNidn(null));
+        assertEquals("1975031501", AuthenticatedUserHelper.resolveDosenNidn());
 
         ResponseEntity<Map<String, Object>> meRes = authController.me(req);
         assertEquals(HttpStatus.OK, meRes.getStatusCode());
