@@ -6,7 +6,6 @@ public record UjianMengawasItemDTO(
     Integer idUjian,
     String kodeMatkul,
     String namaMatkul,
-    String namaKelas,
     String jenisUjian,
     String tanggal,
     String hari,
@@ -15,6 +14,7 @@ public record UjianMengawasItemDTO(
     String ruangan,
     List<DosenRingkasDTO> pengawasList,
     int jumlahPengawas,
+    int maxPengawas,
     boolean isAssignedToMe,
     boolean hasConflict,
     List<String> conflictDetails

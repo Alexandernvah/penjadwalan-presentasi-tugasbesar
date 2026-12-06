@@ -5,13 +5,11 @@ import com.unpar.scheduler.controller.JadwalMengawasController;
 import com.unpar.scheduler.dto.jadwalmengawas.JadwalMengawasActionResponseDTO;
 import com.unpar.scheduler.dto.jadwalmengawas.JadwalMengawasResponseDTO;
 import com.unpar.scheduler.dto.jadwalmengawas.PilihMengawasRequestDTO;
-import com.unpar.scheduler.dto.jadwalmengawas.PindahMengawasRequestDTO;
 import com.unpar.scheduler.dto.jadwalmengawas.UjianMengawasItemDTO;
 import com.unpar.scheduler.model.entity.Akun;
 import com.unpar.scheduler.model.entity.Dosen;
 import com.unpar.scheduler.model.entity.Kelas;
 import com.unpar.scheduler.model.entity.Kelompok;
-import com.unpar.scheduler.model.entity.Kuliah;
 import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.model.entity.MataKuliahBuka;
 import com.unpar.scheduler.model.entity.PengawasUjian;
@@ -20,7 +18,6 @@ import com.unpar.scheduler.model.entity.Presentasi;
 import com.unpar.scheduler.model.entity.Ujian;
 import com.unpar.scheduler.repository.DosenRepository;
 import com.unpar.scheduler.repository.KelasRepository;
-import com.unpar.scheduler.repository.KuliahRepository;
 import com.unpar.scheduler.repository.PengawasUjianRepository;
 import com.unpar.scheduler.repository.PresentasiRepository;
 import com.unpar.scheduler.repository.UjianRepository;
@@ -61,6 +58,7 @@ class JadwalMengawasServiceTest {
     private static final String NIDN_WIDODO = "1978042002";
     private static final String NIDN_YUNI = "1982091203";
     private static final String SEMESTER = "26271";
+    private static final String OLD_SEMESTER = "25262";
 
     @Mock
     private DosenRepository dosenRepository;
@@ -70,8 +68,6 @@ class JadwalMengawasServiceTest {
     private PengawasUjianRepository pengawasUjianRepository;
     @Mock
     private KelasRepository kelasRepository;
-    @Mock
-    private KuliahRepository kuliahRepository;
     @Mock
     private PresentasiRepository presentasiRepository;
 
@@ -93,7 +89,6 @@ class JadwalMengawasServiceTest {
     private MataKuliahBuka mkbRpl;
 
     private Kelas kelasAsd;
-    private Kelas kelasJarkom;
 
     private Ujian ujianAsdUts;
     private Ujian ujianAsdLabUas;
@@ -101,7 +96,6 @@ class JadwalMengawasServiceTest {
     private Ujian ujianPboUtsConflict;
     private Ujian ujianRplUasFree;
 
-    // Controller mengambil identitas dosen dari sesi login, bukan dari parameter request.
     private void loginSebagaiDosen(String nidn) {
         AuthenticatedUserPrincipal principal = new AuthenticatedUserPrincipal(nidn, nidn, "Dosen " + nidn, null, "DOSEN");
         SecurityContextHolder.getContext().setAuthentication(
@@ -121,7 +115,6 @@ class JadwalMengawasServiceTest {
             ujianRepository,
             pengawasUjianRepository,
             kelasRepository,
-            kuliahRepository,
             presentasiRepository
         );
         controller = new JadwalMengawasController(service);
@@ -141,7 +134,6 @@ class JadwalMengawasServiceTest {
         mkbRpl = new MataKuliahBuka(4, mkRpl, SEMESTER, dosenYuni);
 
         kelasAsd = new Kelas(101, mkbAsd, "A", dosenBudi);
-        kelasJarkom = new Kelas(102, mkbJarkom, "B", dosenBudi);
 
         // Monday 2026-10-19 08:00 - 10:00 (proctored by Budi)
         ujianAsdUts = new Ujian(
@@ -149,7 +141,7 @@ class JadwalMengawasServiceTest {
             LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9012"
         );
 
-        // Tuesday 2026-10-20 08:00 - 10:00 (overlaps with Budi's Tuesday 08:00-10:00 teaching schedule)
+        // Tuesday 2026-10-20 08:00 - 10:00
         ujianPboUtsConflict = new Ujian(
             20, mkbPbo, "UTS", LocalDate.of(2026, 10, 20),
             LocalTime.of(8, 0), LocalTime.of(10, 0), "Lab Komputer 2"
@@ -175,27 +167,27 @@ class JadwalMengawasServiceTest {
     }
 
     @Test
-    void listSemesterExamsIdentifiesMultiProctorsAndConflictFlags() {
+    void listSemesterExamsIdentifiesMultiProctorsCapacityAndActiveSemesterConflicts() {
+        Ujian ujianOverlapMonday = new Ujian(
+            60, mkbPbo, "UTS", LocalDate.of(2026, 10, 19),
+            LocalTime.of(9, 0), LocalTime.of(11, 0), "Ruang 9014"
+        );
+        Ujian ujianAfternoonMonday = new Ujian(
+            61, mkbRpl, "UTS", LocalDate.of(2026, 10, 19),
+            LocalTime.of(13, 0), LocalTime.of(15, 0), "Ruang 9015"
+        );
+
         when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(SEMESTER));
         when(ujianRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(List.of(
-            ujianAsdUts, ujianPboUtsConflict, ujianJarkomUts, ujianAsdLabUas, ujianRplUasFree
+            ujianAsdUts, ujianOverlapMonday, ujianAfternoonMonday, ujianAsdLabUas, ujianRplUasFree
         ));
         when(pengawasUjianRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(List.of(
             new PengawasUjian(ujianAsdUts, dosenBudi),
-            new PengawasUjian(ujianJarkomUts, dosenWidodo),
             new PengawasUjian(ujianAsdLabUas, dosenWidodo),
             new PengawasUjian(ujianAsdLabUas, dosenYuni)
         ));
-        when(kelasRepository.findBySemester(SEMESTER)).thenReturn(List.of(kelasAsd, kelasJarkom));
-
-        // Budi teaches ASD on Tuesday (hari=2) 08:00 - 10:00 -> conflicts with ujianPboUtsConflict
-        Kuliah kuliahSelasa = new Kuliah(
-            1, kelasAsd, dosenBudi, (short) 2,
-            LocalTime.of(8, 0), LocalTime.of(10, 0), "Lab Komputer 1", "KULIAH"
-        );
-        when(kuliahRepository.findByDosenIdsWithDetails(List.of(NIDN_BUDI))).thenReturn(List.of(kuliahSelasa));
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN_BUDI, SEMESTER)).thenReturn(List.of(kelasAsd));
         when(presentasiRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(Collections.emptyList());
-        when(dosenRepository.findAll()).thenReturn(List.of(dosenBudi, dosenWidodo, dosenYuni));
 
         JadwalMengawasResponseDTO response = service.getJadwalMengawas(NIDN_BUDI);
 
@@ -204,33 +196,107 @@ class JadwalMengawasServiceTest {
         assertEquals(1, response.myProctoringList().size());
         assertEquals(10, response.myProctoringList().get(0).idUjian());
         assertEquals(5, response.semesterExams().size());
-        assertEquals(3, response.availableLecturers().size());
 
-        // Exam 20 (Tuesday 08:00-10:00) must flag conflict against Budi's teaching schedule
-        UjianMengawasItemDTO conflictExam = response.semesterExams().stream()
-            .filter(e -> e.idUjian().equals(20))
+        // Exam 60 overlaps Budi's 08:00-10:00 proctoring on 2026-10-19
+        UjianMengawasItemDTO overlapExam = response.semesterExams().stream()
+            .filter(e -> e.idUjian().equals(60))
             .findFirst()
             .orElseThrow();
-        assertTrue(conflictExam.hasConflict());
-        assertEquals(1, conflictExam.conflictDetails().size());
-        assertTrue(conflictExam.conflictDetails().get(0).contains("IF2110"));
+        assertTrue(overlapExam.hasConflict());
+        assertEquals(1, overlapExam.conflictDetails().size());
+        assertTrue(overlapExam.conflictDetails().get(0).contains("IF2110"));
 
-        // Exam 40 (Lab UAS) must list 2 existing proctors and allow additional proctor without conflict
+        // Exam 61 is on the exact same date (2026-10-19) but non-overlapping afternoon slot (13:00-15:00)
+        UjianMengawasItemDTO afternoonExam = response.semesterExams().stream()
+            .filter(e -> e.idUjian().equals(61))
+            .findFirst()
+            .orElseThrow();
+        assertFalse(afternoonExam.hasConflict());
+        assertEquals(3, afternoonExam.maxPengawas());
+
+        // Exam 40 (Lab UAS) has 2 proctors out of max 3 and no conflict
         UjianMengawasItemDTO labExam = response.semesterExams().stream()
             .filter(e -> e.idUjian().equals(40))
             .findFirst()
             .orElseThrow();
         assertEquals(2, labExam.jumlahPengawas());
+        assertEquals(3, labExam.maxPengawas());
         assertFalse(labExam.isAssignedToMe());
         assertFalse(labExam.hasConflict());
 
-        // Exam 50 (RPL UAS) has 0 proctors and no conflict
+        // Exam 50 (RPL UAS) has 0 proctors out of max 3 and no conflict
         UjianMengawasItemDTO unassignedExam = response.semesterExams().stream()
             .filter(e -> e.idUjian().equals(50))
             .findFirst()
             .orElseThrow();
         assertEquals(0, unassignedExam.jumlahPengawas());
+        assertEquals(3, unassignedExam.maxPengawas());
         assertFalse(unassignedExam.hasConflict());
+    }
+
+    @Test
+    void regularLecturesDoNotTriggerExamProctoringConflict() {
+        when(ujianRepository.findByIdWithDetails(20)).thenReturn(Optional.of(ujianPboUtsConflict));
+        when(dosenRepository.findByNomorIndukDosen(NIDN_BUDI)).thenReturn(Optional.of(dosenBudi));
+        when(pengawasUjianRepository.existsById(new PengawasUjianId(20, NIDN_BUDI))).thenReturn(false);
+        when(pengawasUjianRepository.countByUjian_IdUjian(20)).thenReturn(0L);
+        when(pengawasUjianRepository.findByDosenAndSemesterWithDetails(NIDN_BUDI, SEMESTER))
+            .thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(Collections.emptyList());
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN_BUDI, SEMESTER)).thenReturn(List.of(kelasAsd));
+
+        loginSebagaiDosen(NIDN_BUDI);
+        ResponseEntity<JadwalMengawasActionResponseDTO> res = controller.pilihJadwalMengawas(
+            new PilihMengawasRequestDTO(20, false)
+        );
+
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertNotNull(res.getBody());
+        assertTrue(res.getBody().success());
+        assertFalse(res.getBody().conflict());
+        verify(pengawasUjianRepository).save(any(PengawasUjian.class));
+    }
+
+    @Test
+    void multipleNonOverlappingExamsOnSameDateAreAllowed() {
+        Ujian backToBackExam = new Ujian(
+            62, mkbPbo, "UTS", LocalDate.of(2026, 10, 19),
+            LocalTime.of(10, 0), LocalTime.of(12, 0), "Ruang 9014"
+        );
+        Ujian afternoonExam = new Ujian(
+            63, mkbRpl, "UTS", LocalDate.of(2026, 10, 19),
+            LocalTime.of(13, 0), LocalTime.of(15, 0), "Ruang 9015"
+        );
+        PengawasUjian morningProctoring = new PengawasUjian(ujianAsdUts, dosenBudi);
+
+        when(dosenRepository.findByNomorIndukDosen(NIDN_BUDI)).thenReturn(Optional.of(dosenBudi));
+        when(pengawasUjianRepository.findByDosenAndSemesterWithDetails(NIDN_BUDI, SEMESTER))
+            .thenReturn(List.of(morningProctoring));
+        when(presentasiRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(Collections.emptyList());
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN_BUDI, SEMESTER)).thenReturn(Collections.emptyList());
+
+        // 1. Back-to-back 10:00-12:00 right after 08:00-10:00 on the same date
+        when(ujianRepository.findByIdWithDetails(62)).thenReturn(Optional.of(backToBackExam));
+        when(pengawasUjianRepository.existsById(new PengawasUjianId(62, NIDN_BUDI))).thenReturn(false);
+        when(pengawasUjianRepository.countByUjian_IdUjian(62)).thenReturn(0L);
+
+        JadwalMengawasActionResponseDTO backToBackRes = service.pilihJadwalMengawas(
+            NIDN_BUDI, new PilihMengawasRequestDTO(62, false)
+        );
+        assertTrue(backToBackRes.success());
+        assertFalse(backToBackRes.conflict());
+
+        // 2. Spaced afternoon slot 13:00-15:00 on the same date
+        when(ujianRepository.findByIdWithDetails(63)).thenReturn(Optional.of(afternoonExam));
+        when(pengawasUjianRepository.existsById(new PengawasUjianId(63, NIDN_BUDI))).thenReturn(false);
+        when(pengawasUjianRepository.countByUjian_IdUjian(63)).thenReturn(1L);
+
+        JadwalMengawasActionResponseDTO afternoonRes = service.pilihJadwalMengawas(
+            NIDN_BUDI, new PilihMengawasRequestDTO(63, false)
+        );
+        assertTrue(afternoonRes.success());
+        assertFalse(afternoonRes.conflict());
+        verify(pengawasUjianRepository, times(2)).save(any(PengawasUjian.class));
     }
 
     @Test
@@ -243,7 +309,6 @@ class JadwalMengawasServiceTest {
         assertNull(response.semesterCode());
         assertTrue(response.myProctoringList().isEmpty());
         assertTrue(response.semesterExams().isEmpty());
-        assertTrue(response.availableLecturers().isEmpty());
     }
 
     @Test
@@ -256,15 +321,15 @@ class JadwalMengawasServiceTest {
     }
 
     @Test
-    void assignExamWithNoConflictSucceedsEvenWhenOtherProctorsAlreadyAssigned() {
+    void assignExamWithNoConflictSucceedsEvenWhenTwoOtherProctorsAlreadyAssigned() {
         when(ujianRepository.findByIdWithDetails(40)).thenReturn(Optional.of(ujianAsdLabUas));
         when(dosenRepository.findByNomorIndukDosen(NIDN_BUDI)).thenReturn(Optional.of(dosenBudi));
         when(pengawasUjianRepository.existsById(new PengawasUjianId(40, NIDN_BUDI))).thenReturn(false);
-        when(kuliahRepository.findByDosenIdsWithDetails(List.of(NIDN_BUDI))).thenReturn(Collections.emptyList());
-        when(pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(ujianAsdLabUas.getTanggal(), List.of(NIDN_BUDI)))
+        when(pengawasUjianRepository.countByUjian_IdUjian(40)).thenReturn(2L);
+        when(pengawasUjianRepository.findByDosenAndSemesterWithDetails(NIDN_BUDI, SEMESTER))
             .thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalWithDetails(ujianAsdLabUas.getTanggal()))
-            .thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(Collections.emptyList());
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN_BUDI, SEMESTER)).thenReturn(Collections.emptyList());
 
         loginSebagaiDosen(NIDN_BUDI);
         ResponseEntity<JadwalMengawasActionResponseDTO> httpRes = controller.pilihJadwalMengawas(
@@ -284,11 +349,17 @@ class JadwalMengawasServiceTest {
     }
 
     @Test
-    void assignExamReturnsConflictWarningWhenOverrideFalseAndSucceedsWhenOverrideTrue() {
-        Kuliah kuliahSelasa = new Kuliah(
-            1, kelasAsd, dosenBudi, (short) 2,
-            LocalTime.of(8, 0), LocalTime.of(10, 0), "Lab Komputer 1", "KULIAH"
+    void overlappingExamAndPresentationOnSameDateFlagConflictAndIgnoreOlderSemester() {
+        Ujian overlappingActiveExam = new Ujian(
+            70, mkbJarkom, "UTS", LocalDate.of(2026, 10, 20),
+            LocalTime.of(8, 30), LocalTime.of(10, 30), "Ruang 9016"
         );
+        MataKuliahBuka mkbOldSemester = new MataKuliahBuka(99, mkRpl, OLD_SEMESTER, dosenBudi);
+        Ujian olderSemesterExam = new Ujian(
+            71, mkbOldSemester, "UTS", LocalDate.of(2026, 10, 20),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9099"
+        );
+
         Kelompok kel1 = new Kelompok(11, kelasAsd, (short) 1, (short) 4, "Topik Pohon");
         Presentasi presSelasa = new Presentasi(
             99, kel1, LocalDate.of(2026, 10, 20),
@@ -298,13 +369,16 @@ class JadwalMengawasServiceTest {
         when(ujianRepository.findByIdWithDetails(20)).thenReturn(Optional.of(ujianPboUtsConflict));
         when(dosenRepository.findByNomorIndukDosen(NIDN_BUDI)).thenReturn(Optional.of(dosenBudi));
         when(pengawasUjianRepository.existsById(new PengawasUjianId(20, NIDN_BUDI))).thenReturn(false);
-        when(kuliahRepository.findByDosenIdsWithDetails(List.of(NIDN_BUDI))).thenReturn(List.of(kuliahSelasa));
-        when(pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(ujianPboUtsConflict.getTanggal(), List.of(NIDN_BUDI)))
-            .thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalWithDetails(ujianPboUtsConflict.getTanggal()))
-            .thenReturn(List.of(presSelasa));
+        when(pengawasUjianRepository.countByUjian_IdUjian(20)).thenReturn(1L);
+        when(pengawasUjianRepository.findByDosenAndSemesterWithDetails(NIDN_BUDI, SEMESTER))
+            .thenReturn(List.of(
+                new PengawasUjian(overlappingActiveExam, dosenBudi),
+                new PengawasUjian(olderSemesterExam, dosenBudi)
+            ));
+        when(presentasiRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(List.of(presSelasa));
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN_BUDI, SEMESTER)).thenReturn(List.of(kelasAsd));
 
-        // 1. override = false -> returns HTTP 409 Conflict with conflict details and does NOT save
+        // 1. override = false -> returns HTTP 409 Conflict with both active-semester conflicts (exam + presentation), ignores older semester
         loginSebagaiDosen(NIDN_BUDI);
         ResponseEntity<JadwalMengawasActionResponseDTO> conflictRes = controller.pilihJadwalMengawas(
             new PilihMengawasRequestDTO(20, false)
@@ -316,6 +390,9 @@ class JadwalMengawasServiceTest {
         assertTrue(conflictRes.getBody().conflict());
         assertEquals("Jadwal mengawas bentrok dengan jadwal Anda.", conflictRes.getBody().message());
         assertEquals(2, conflictRes.getBody().conflicts().size());
+        assertTrue(conflictRes.getBody().conflicts().stream().anyMatch(c -> c.contains("IF3130")));
+        assertTrue(conflictRes.getBody().conflicts().stream().anyMatch(c -> c.contains("Presentasi Tugas Besar")));
+        assertFalse(conflictRes.getBody().conflicts().stream().anyMatch(c -> c.contains("9099")));
         verify(pengawasUjianRepository, never()).save(any());
 
         // 2. override = true -> saves record in pengawas_ujian and returns HTTP 200 OK
@@ -332,6 +409,22 @@ class JadwalMengawasServiceTest {
     }
 
     @Test
+    void claimRejectsTargetExamWhenAlreadyAtMaxThreeProctors() {
+        when(ujianRepository.findByIdWithDetails(40)).thenReturn(Optional.of(ujianAsdLabUas));
+        when(dosenRepository.findByNomorIndukDosen(NIDN_BUDI)).thenReturn(Optional.of(dosenBudi));
+        when(pengawasUjianRepository.existsById(new PengawasUjianId(40, NIDN_BUDI))).thenReturn(false);
+        when(pengawasUjianRepository.countByUjian_IdUjian(40)).thenReturn(3L);
+
+        DosenException claimEx = assertThrows(
+            DosenException.class,
+            () -> service.pilihJadwalMengawas(NIDN_BUDI, new PilihMengawasRequestDTO(40, true))
+        );
+        assertEquals(HttpStatus.CONFLICT, claimEx.getStatus());
+        assertTrue(claimEx.getMessage().contains("3"));
+        verify(pengawasUjianRepository, never()).save(any());
+    }
+
+    @Test
     void cancelAssignedExamRemovesRecordAndRejectsIfUnassigned() {
         PengawasUjianId id = new PengawasUjianId(10, NIDN_BUDI);
         when(pengawasUjianRepository.existsById(id)).thenReturn(true);
@@ -345,92 +438,5 @@ class JadwalMengawasServiceTest {
         when(pengawasUjianRepository.existsById(new PengawasUjianId(50, NIDN_BUDI))).thenReturn(false);
 
         assertThrows(IllegalArgumentException.class, () -> service.batalkanJadwalMengawas(NIDN_BUDI, 50));
-    }
-
-    @Test
-    void moveExamWithOptionalReplacementLecturerAssignsBothCleanly() {
-        PengawasUjianId sourceBudiId = new PengawasUjianId(10, NIDN_BUDI);
-
-        when(ujianRepository.findByIdWithDetails(10)).thenReturn(Optional.of(ujianAsdUts));
-        when(ujianRepository.findByIdWithDetails(50)).thenReturn(Optional.of(ujianRplUasFree));
-        when(dosenRepository.findByNomorIndukDosen(NIDN_BUDI)).thenReturn(Optional.of(dosenBudi));
-        when(dosenRepository.findByNomorIndukDosen(NIDN_YUNI)).thenReturn(Optional.of(dosenYuni));
-
-        when(pengawasUjianRepository.existsById(sourceBudiId)).thenReturn(true);
-        when(pengawasUjianRepository.existsById(new PengawasUjianId(50, NIDN_BUDI))).thenReturn(false);
-        when(pengawasUjianRepository.existsById(new PengawasUjianId(10, NIDN_YUNI))).thenReturn(false);
-
-        when(kuliahRepository.findByDosenIdsWithDetails(List.of(NIDN_BUDI))).thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByDosenIdsWithDetails(List.of(NIDN_YUNI))).thenReturn(Collections.emptyList());
-
-        JadwalMengawasActionResponseDTO res = service.pindahJadwalMengawas(
-            NIDN_BUDI,
-            new PindahMengawasRequestDTO(10, 50, "MOVE", null, NIDN_YUNI, false)
-        );
-
-        assertTrue(res.success());
-        assertFalse(res.conflict());
-        assertEquals("Perpindahan jadwal mengawas berhasil disimpan.", res.message());
-
-        verify(pengawasUjianRepository).deleteById(sourceBudiId);
-        ArgumentCaptor<PengawasUjian> saveCaptor = ArgumentCaptor.forClass(PengawasUjian.class);
-        verify(pengawasUjianRepository, times(2)).save(saveCaptor.capture());
-
-        List<PengawasUjian> saved = saveCaptor.getAllValues();
-        assertEquals(50, saved.get(0).getId().getIdUjian());
-        assertEquals(NIDN_BUDI, saved.get(0).getId().getNomorIndukDosen());
-        assertEquals(10, saved.get(1).getId().getIdUjian());
-        assertEquals(NIDN_YUNI, saved.get(1).getId().getNomorIndukDosen());
-    }
-
-    @Test
-    void swapProctoringAssignmentsBetweenTwoLecturersExcludesVacatedSlotsAndSwapsAtomically() {
-        // Suppose sourceUjian (id=10) and targetUjian (id=30) are even at the same date/time in different rooms
-        Ujian parallelTarget = new Ujian(
-            30, mkbJarkom, "UTS", LocalDate.of(2026, 10, 19),
-            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9013"
-        );
-        PengawasUjian existingBudi = new PengawasUjian(ujianAsdUts, dosenBudi);
-        PengawasUjian existingWidodo = new PengawasUjian(parallelTarget, dosenWidodo);
-
-        when(ujianRepository.findByIdWithDetails(10)).thenReturn(Optional.of(ujianAsdUts));
-        when(ujianRepository.findByIdWithDetails(30)).thenReturn(Optional.of(parallelTarget));
-        when(dosenRepository.findByNomorIndukDosen(NIDN_BUDI)).thenReturn(Optional.of(dosenBudi));
-        when(dosenRepository.findByNomorIndukDosen(NIDN_WIDODO)).thenReturn(Optional.of(dosenWidodo));
-
-        when(pengawasUjianRepository.existsById(new PengawasUjianId(10, NIDN_BUDI))).thenReturn(true);
-        when(pengawasUjianRepository.existsById(new PengawasUjianId(30, NIDN_BUDI))).thenReturn(false);
-
-        when(pengawasUjianRepository.existsById(new PengawasUjianId(30, NIDN_WIDODO))).thenReturn(true);
-        when(pengawasUjianRepository.existsById(new PengawasUjianId(10, NIDN_WIDODO))).thenReturn(false);
-
-        // Both lecturers are proctoring on 2026-10-19 08:00-10:00 (the exact slots they are vacating!)
-        when(pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(LocalDate.of(2026, 10, 19), List.of(NIDN_BUDI)))
-            .thenReturn(List.of(existingBudi));
-        when(pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(LocalDate.of(2026, 10, 19), List.of(NIDN_WIDODO)))
-            .thenReturn(List.of(existingWidodo));
-        when(kuliahRepository.findByDosenIdsWithDetails(List.of(NIDN_BUDI))).thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByDosenIdsWithDetails(List.of(NIDN_WIDODO))).thenReturn(Collections.emptyList());
-
-        JadwalMengawasActionResponseDTO res = service.pindahJadwalMengawas(
-            NIDN_BUDI,
-            new PindahMengawasRequestDTO(10, 30, "SWAP", NIDN_WIDODO, null, false)
-        );
-
-        assertTrue(res.success());
-        assertFalse(res.conflict());
-        assertEquals("Perpindahan jadwal mengawas berhasil disimpan.", res.message());
-
-        verify(pengawasUjianRepository).deleteById(new PengawasUjianId(10, NIDN_BUDI));
-        verify(pengawasUjianRepository).deleteById(new PengawasUjianId(30, NIDN_WIDODO));
-
-        ArgumentCaptor<PengawasUjian> saveCaptor = ArgumentCaptor.forClass(PengawasUjian.class);
-        verify(pengawasUjianRepository, times(2)).save(saveCaptor.capture());
-
-        List<PengawasUjian> saved = saveCaptor.getAllValues();
-        assertEquals(30, saved.get(0).getId().getIdUjian());
-        assertEquals(NIDN_BUDI, saved.get(0).getId().getNomorIndukDosen());
-        assertEquals(10, saved.get(1).getId().getIdUjian());
-        assertEquals(NIDN_WIDODO, saved.get(1).getId().getNomorIndukDosen());
     }
 }

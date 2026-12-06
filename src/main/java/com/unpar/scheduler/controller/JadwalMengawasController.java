@@ -4,7 +4,6 @@ import com.unpar.scheduler.config.AuthenticatedUserHelper;
 import com.unpar.scheduler.dto.jadwalmengawas.JadwalMengawasActionResponseDTO;
 import com.unpar.scheduler.dto.jadwalmengawas.JadwalMengawasResponseDTO;
 import com.unpar.scheduler.dto.jadwalmengawas.PilihMengawasRequestDTO;
-import com.unpar.scheduler.dto.jadwalmengawas.PindahMengawasRequestDTO;
 import com.unpar.scheduler.service.JadwalMengawasService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -54,18 +53,6 @@ public class JadwalMengawasController {
     ) {
         String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
         JadwalMengawasActionResponseDTO response = jadwalMengawasService.batalkanJadwalMengawas(resolvedDosenId, idUjian);
-        return ResponseEntity.ok(response);
-    }
-
-    @PostMapping("/pindah")
-    public ResponseEntity<JadwalMengawasActionResponseDTO> pindahJadwalMengawas(
-        @RequestBody(required = false) PindahMengawasRequestDTO request
-    ) {
-        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
-        JadwalMengawasActionResponseDTO response = jadwalMengawasService.pindahJadwalMengawas(resolvedDosenId, request);
-        if (response.conflict()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
-        }
         return ResponseEntity.ok(response);
     }
 

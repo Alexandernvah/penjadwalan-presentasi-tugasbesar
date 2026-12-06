@@ -80,5 +80,7 @@ public interface PengawasUjianRepository extends JpaRepository<PengawasUjian, Pe
 
     boolean existsByDosen_NomorIndukDosen(String nomorIndukDosen);
 
+    long countByUjian_IdUjian(Integer idUjian);
+
     void deleteByUjian_IdUjian(Integer idUjian);
 }

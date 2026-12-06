@@ -19,6 +19,10 @@ public class DosenException extends RuntimeException {
         return new DosenException(HttpStatus.NOT_FOUND, message);
     }
 
+    public static DosenException conflict(String message) {
+        return new DosenException(HttpStatus.CONFLICT, message);
+    }
+
     public HttpStatus getStatus() {
         return status;
     }

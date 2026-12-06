@@ -129,7 +129,7 @@
               <h1 id="heading-jadwal-mengawas" class="dosen-welcome-title">Jadwal Mengawas Ujian</h1>
             </div>
             <p class="dosen-welcome-subtitle">
-              Pilih jadwal pengawasan ujian semester berjalan, tinjau potensi bentrok jadwal, atau lakukan pindah dan tukar jadwal mengawas.
+              Ambil atau lepas jadwal pengawasan ujian semester berjalan untuk mencegah bentrok dengan jadwal pengujian presentasi.
             </p>
           </div>
         </section>
@@ -269,170 +269,6 @@
     </div>
   </div>
 
-  <div id="modal-pindah-mengawas" class="modal-overlay jm-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-pindah-title">
-    <div class="modal-dialog jm-modal-dialog jm-modal-pindah">
-      <div class="jm-modal-header">
-        <div class="jm-modal-header-left">
-          <span class="jm-modal-icon-badge jm-icon-badge-blue" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="17 1 21 5 17 9"></polyline>
-              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-              <polyline points="7 23 3 19 7 15"></polyline>
-              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-            </svg>
-          </span>
-          <div class="jm-modal-title-group">
-            <h3 id="modal-pindah-title" class="jm-modal-title">Pindah / Tukar Jadwal Mengawas</h3>
-            <p class="jm-modal-subtitle">Pindahkan penugasan mengawas ke ujian lain atau tukar dengan dosen pengawas lain</p>
-          </div>
-        </div>
-        <button type="button" id="btn-close-modal-pindah" class="jm-modal-close" aria-label="Tutup modal">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-
-      <form id="form-pindah-mengawas" class="dosen-modal-form">
-        <div class="jm-modal-body">
-          <div class="jm-source-box">
-            <span class="jm-source-box-label">JADWAL ASAL YANG DILEPAS</span>
-            <div id="pindah-source-eyebrow" class="jm-eyebrow"></div>
-            <div id="pindah-source-title" class="jm-source-box-title"></div>
-            <div id="pindah-source-meta" class="jm-source-box-meta"></div>
-          </div>
-
-          <div class="jm-mode-tabs" role="tablist" aria-label="Pilih Mode Perpindahan">
-            <button type="button" id="tab-mode-move" class="jm-mode-tab active" data-mode="MOVE" role="tab" aria-selected="true">
-              Pindah ke Ujian Lain
-            </button>
-            <button type="button" id="tab-mode-swap" class="jm-mode-tab" data-mode="SWAP" role="tab" aria-selected="false">
-              Tukar dengan Dosen Lain
-            </button>
-          </div>
-
-          <div id="panel-mode-move" class="jm-mode-panel" role="tabpanel" aria-labelledby="tab-mode-move">
-            <div class="jm-field-group">
-              <label id="label-target-ujian-move" for="btn-select-target-ujian-move" class="jm-field-label">Pilih Ujian Tujuan</label>
-              <input type="hidden" id="input-target-ujian-move" value="">
-              <div class="jm-custom-select" id="custom-select-target-ujian-move">
-                <button
-                  type="button"
-                  id="btn-select-target-ujian-move"
-                  class="jm-select-trigger"
-                  aria-haspopup="listbox"
-                  aria-expanded="false"
-                  aria-labelledby="label-target-ujian-move btn-select-target-ujian-move"
-                >
-                  <span class="jm-select-trigger-content" id="trigger-content-target-ujian-move">
-                    <span class="jm-select-placeholder">Pilih ujian tujuan...</span>
-                  </span>
-                  <svg class="jm-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="6 9 12 15 18 9"></polyline>
-                  </svg>
-                </button>
-                <div class="jm-select-menu" id="menu-target-ujian-move" role="listbox" aria-labelledby="label-target-ujian-move"></div>
-              </div>
-            </div>
-
-            <div class="jm-field-group">
-              <label id="label-replacement-dosen" for="btn-select-replacement-dosen" class="jm-field-label">Tunjuk Dosen Pengganti (Opsional)</label>
-              <input type="hidden" id="input-replacement-dosen" value="">
-              <div class="jm-custom-select" id="custom-select-replacement-dosen">
-                <button
-                  type="button"
-                  id="btn-select-replacement-dosen"
-                  class="jm-select-trigger"
-                  aria-haspopup="listbox"
-                  aria-expanded="false"
-                  aria-labelledby="label-replacement-dosen btn-select-replacement-dosen"
-                >
-                  <span class="jm-select-trigger-content" id="trigger-content-replacement-dosen">
-                    <span class="jm-select-placeholder">Tanpa Dosen Pengganti (Lepas Slot Asal)</span>
-                  </span>
-                  <svg class="jm-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="6 9 12 15 18 9"></polyline>
-                  </svg>
-                </button>
-                <div class="jm-select-menu" id="menu-replacement-dosen" role="listbox" aria-labelledby="label-replacement-dosen"></div>
-              </div>
-            </div>
-          </div>
-
-          <div id="panel-mode-swap" class="jm-mode-panel is-hidden" role="tabpanel" aria-labelledby="tab-mode-swap">
-            <div class="jm-field-group">
-              <label id="label-target-swap" for="btn-select-target-swap" class="jm-field-label">Pilih Jadwal Dosen Lain untuk Ditukar</label>
-              <input type="hidden" id="input-target-swap" value="">
-              <div class="jm-custom-select" id="custom-select-target-swap">
-                <button
-                  type="button"
-                  id="btn-select-target-swap"
-                  class="jm-select-trigger"
-                  aria-haspopup="listbox"
-                  aria-expanded="false"
-                  aria-labelledby="label-target-swap btn-select-target-swap"
-                >
-                  <span class="jm-select-trigger-content" id="trigger-content-target-swap">
-                    <span class="jm-select-placeholder">Pilih dosen dan ujian tujuan tukar...</span>
-                  </span>
-                  <svg class="jm-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="6 9 12 15 18 9"></polyline>
-                  </svg>
-                </button>
-                <div class="jm-select-menu" id="menu-target-swap" role="listbox" aria-labelledby="label-target-swap"></div>
-              </div>
-            </div>
-          </div>
-
-          <div id="jm-transfer-summary" class="jm-impact-card" aria-live="polite">
-            <div class="jm-impact-header">
-              <svg class="jm-impact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="16" x2="12" y2="12"></line>
-                <line x1="12" y1="8" x2="12.01" y2="8"></line>
-              </svg>
-              <span class="jm-impact-title">Ringkasan Perubahan</span>
-            </div>
-            <div id="jm-transfer-summary-body" class="jm-impact-body">
-              <p class="jm-impact-placeholder">Pilih ujian tujuan untuk meninjau ringkasan perubahan jadwal sebelum disimpan.</p>
-            </div>
-          </div>
-
-          <div id="jm-modal-conflict-callout" class="jm-modal-conflict-callout is-hidden" role="status" aria-live="polite">
-            <svg class="jm-modal-conflict-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-              <line x1="12" y1="9" x2="12" y2="13"></line>
-              <line x1="12" y1="17" x2="12.01" y2="17"></line>
-            </svg>
-            <div id="jm-modal-conflict-text" class="jm-modal-conflict-text"></div>
-          </div>
-
-          <div id="pindah-modal-error" class="dosen-feedback-banner banner-danger jm-inline-error is-hidden" role="alert">
-            <div class="dosen-feedback-banner-content">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="8" x2="12" y2="12"></line>
-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
-              </svg>
-              <span id="pindah-modal-error-text">Pilih ujian tujuan terlebih dahulu.</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="jm-modal-footer">
-          <button type="button" id="btn-batal-modal-pindah" class="jm-modal-btn-secondary">Batal</button>
-          <button type="submit" id="btn-submit-pindah" class="jm-modal-btn-primary" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-            <span id="btn-submit-pindah-label">Simpan Perubahan</span>
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <div id="modal-peringatan-bentrok-mengawas" class="modal-overlay jm-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-bentrok-mengawas-title">
     <div class="modal-dialog jm-modal-dialog jm-modal-bentrok">
       <div class="jm-modal-header">
@@ -514,7 +350,7 @@
             <line x1="12" y1="16" x2="12" y2="12"></line>
             <line x1="12" y1="8" x2="12.01" y2="8"></line>
           </svg>
-          <span class="jm-info-callout-text">Slot pengawas Anda pada ujian ini akan dilepas dan Anda dapat memilih jadwal ujian lain kapan saja.</span>
+          <span class="jm-info-callout-text">Slot pengawas Anda pada ujian ini akan dilepas sehingga dapat diambil oleh dosen lain, dan Anda tetap dapat memilih jadwal ujian lain yang tersedia.</span>
         </div>
       </div>
 
