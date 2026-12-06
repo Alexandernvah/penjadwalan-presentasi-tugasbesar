@@ -1,4 +1,3 @@
-// dosen-kelola-kelompok.js - Lecturer Group Management Controller
 (function () {
   'use strict';
 
@@ -34,7 +33,6 @@
     });
   }
 
-  // DOM Elements
   const selectKelas = document.getElementById('select-kelas');
   const containerKelompok = document.getElementById('container-kelompok');
 
@@ -45,7 +43,6 @@
   const btnCancelModal = document.getElementById('btn-cancel-modal-tambah');
   const formTambahKelompok = document.getElementById('form-tambah-kelompok');
 
-  // Modal Edit Elements
   const modalEditKelompok = document.getElementById('modal-edit-kelompok');
   const btnCloseModalEdit = document.getElementById('btn-close-modal-edit');
   const btnCancelModalEdit = document.getElementById('btn-cancel-modal-edit');
@@ -303,7 +300,6 @@
 
     loadKelompokData(selectKelas.value);
   }
-
 
   // Load Groups
   async function loadKelompokData(kelasId) {

@@ -1,10 +1,6 @@
-// dosen-dashboard.js - Lecturer Dashboard: quick actions and scheduled presentation overview
 (function () {
   'use strict';
 
-  // ---------------------------------------------------------------------
-  // Profile dropdown toggle (consistent across all lecturer pages)
-  // ---------------------------------------------------------------------
   const profileBtn = document.getElementById('btn-lecturer-profile-menu');
   const dropdownPanel = document.getElementById('lecturer-dropdown-panel');
   const logoutBtn = document.getElementById('btn-lecturer-logout');
@@ -36,14 +32,10 @@
     });
   }
 
-  // ---------------------------------------------------------------------
-  // DOM references
-  // ---------------------------------------------------------------------
   const topbarName = document.getElementById('topbar-lecturer-name');
   const welcomeName = document.getElementById('welcome-lecturer-name');
   const dropdownName = document.getElementById('dropdown-lecturer-name');
   const dropdownEmail = document.getElementById('dropdown-lecturer-email');
-  const semesterLabel = document.getElementById('dashboardSemesterLabel');
 
   const countPill = document.getElementById('dashboard-presentasi-count');
   const listPresentasi = document.getElementById('list-dashboard-presentasi');
@@ -60,9 +52,6 @@
   const detailAnggotaCount = document.getElementById('db-detail-anggota-count');
   const detailAnggota = document.getElementById('db-detail-anggota');
 
-  // ---------------------------------------------------------------------
-  // State & Constants
-  // ---------------------------------------------------------------------
   let lastFocusedElement = null;
 
   const BULAN_SINGKAT = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
@@ -76,9 +65,6 @@
     arrowRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>'
   };
 
-  // ---------------------------------------------------------------------
-  // DOM & formatting helpers (all dynamic text goes through textContent)
-  // ---------------------------------------------------------------------
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -119,9 +105,6 @@
     return mulai + ' - ' + selesai + ' WIB';
   }
 
-  // ---------------------------------------------------------------------
-  // Lecturer identity
-  // ---------------------------------------------------------------------
   function applyLecturerIdentity(summary) {
     // Nama dan email berasal dari server (summary atau sesi login); tidak ada nilai bawaan.
     if (!summary) return;
@@ -132,14 +115,8 @@
       if (dropdownName) dropdownName.textContent = summary.namaDosen;
     }
     if (dropdownEmail && summary.email) dropdownEmail.textContent = summary.email;
-    if (semesterLabel && summary.semesterAktif) {
-      semesterLabel.textContent = summary.semesterAktif;
-    }
   }
 
-  // ---------------------------------------------------------------------
-  // Scheduled Presentations Rendering (ONLY Jadwal Presentasi)
-  // ---------------------------------------------------------------------
   function buildDateBlock(iso) {
     const p = dateParts(iso);
     const block = el('div', 'db-date-block');
@@ -232,9 +209,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------
-  // Detail Presentasi Modal
-  // ---------------------------------------------------------------------
   function openPresentasiModal(item) {
     if (!modalPresentasi) return;
     const p = dateParts(item.tanggal);
@@ -291,9 +265,6 @@
     if (e.key === 'Escape') closePresentasiModal();
   });
 
-  // ---------------------------------------------------------------------
-  // Data Loading
-  // ---------------------------------------------------------------------
   async function fetchJson(url) {
     const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
     if (!response.ok) {
@@ -319,9 +290,6 @@
 
     if (results[1].status === 'fulfilled') {
       const payload = results[1].value || {};
-      if (semesterLabel && payload.semesterAktif && results[0].status !== 'fulfilled') {
-        semesterLabel.textContent = payload.semesterAktif;
-      }
       renderPresentasiList(payload.jadwalPresentasi || []);
     } else {
       console.error('Error fetching jadwal presentasi:', results[1].reason);

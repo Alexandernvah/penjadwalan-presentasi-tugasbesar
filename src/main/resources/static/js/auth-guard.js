@@ -1,4 +1,3 @@
-// auth-guard.js - Role-Based Access Control (RBAC) & bfcache session guard for protected portal pages
 (function () {
   'use strict';
 
@@ -87,30 +86,9 @@
     }
   }
 
-  function wirePortalLogoutButtons() {
-    ['btn-admin-logout', 'btn-mahasiswa-logout'].forEach(function (id) {
-      const btn = document.getElementById(id);
-      if (btn) {
-        btn.addEventListener('click', function () {
-          if (typeof API !== 'undefined' && API.logout) {
-            API.logout('index.html');
-          } else {
-            window.location.replace('index.html');
-          }
-        });
-      }
-    });
-  }
-
   verifySession();
 
   window.addEventListener('pageshow', function () {
     verifySession();
   });
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', wirePortalLogoutButtons);
-  } else {
-    wirePortalLogoutButtons();
-  }
 })();

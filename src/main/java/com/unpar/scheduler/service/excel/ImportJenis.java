@@ -188,10 +188,6 @@ public enum ImportJenis {
         return prasyarat;
     }
 
-    public boolean isMemakaiSemester() {
-        return memakaiSemester;
-    }
-
     public List<Kolom> getKolom() {
         return kolom;
     }

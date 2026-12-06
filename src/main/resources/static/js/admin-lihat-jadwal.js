@@ -12,27 +12,12 @@
     { num: 5, label: 'Jumat' },
     { num: 6, label: 'Sabtu' }
   ];
-  const DAY_NAME_BY_NUM = {
-    1: 'Senin',
-    2: 'Selasa',
-    3: 'Rabu',
-    4: 'Kamis',
-    5: 'Jumat',
-    6: 'Sabtu',
-    7: 'Minggu'
-  };
-  const START_MINUTE = 7 * 60;
-  const END_MINUTE = 19 * 60;
-  const SLOT_MINUTES = 30;
-  const TOTAL_SLOTS = (END_MINUTE - START_MINUTE) / SLOT_MINUTES;
-  const HOUR_COUNT = (END_MINUTE - START_MINUTE) / 60;
-  const MAX_LANES = 8;
   const EXAM_PAGE_SIZE = 4;
 
-  const EVENT_TYPE_CLASS = {
-    KULIAH: 'adm-cal-event-kuliah',
-    RESPONSI: 'adm-cal-event-responsi',
-    PRAKTIKUM: 'adm-cal-event-praktikum'
+  const SESSION_TYPE_META = {
+    KULIAH: { label: 'Kuliah', badgeClass: 'adm-badge adm-badge-primary' },
+    RESPONSI: { label: 'Responsi', badgeClass: 'adm-badge adm-badge-warning' },
+    PRAKTIKUM: { label: 'Praktikum', badgeClass: 'adm-badge adm-badge-success' }
   };
 
   const state = {
@@ -50,8 +35,6 @@
     banner: document.getElementById('page-banner'),
     semesterSelect: document.getElementById('filter-semester'),
     tabButtons: document.querySelectorAll('[data-tab]'),
-    kuliahHeader: document.getElementById('kuliah-header'),
-    roomTitle: document.getElementById('room-header-title'),
     ujianSubtabs: document.getElementById('ujian-subtabs'),
     subTabButtons: document.querySelectorAll('[data-jenis]'),
     ujianHeader: document.getElementById('ujian-header'),
@@ -95,10 +78,6 @@
     const match = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '').trim());
     if (!match) return null;
     return Number(match[1]) * 60 + Number(match[2]);
-  }
-
-  function formatHourLabel(hourIndex) {
-    return String(7 + hourIndex).padStart(2, '0') + ':00';
   }
 
   function parseIsoDateParts(isoDate) {
@@ -208,140 +187,120 @@
     dom.content.appendChild(box);
   }
 
-  function openSessionModal(row) {
-    const list = el('dl', 'adm-detail-dl');
-    const details = [
-      ['Mata Kuliah', courseTitle(row)],
-      ['Kelas', row.kodeKelas || '-'],
-      ['Semester', portal.formatSemesterLabel(row.semesterAkademik) || '-'],
-      ['Hari', DAY_NAME_BY_NUM[Number(row.hari)] || '-'],
-      ['Waktu', (row.jamMulai || '-') + ' - ' + (row.jamSelesai || '-')],
-      ['Ruangan', row.ruangan || '-'],
-      ['Tipe Pertemuan', row.tipePertemuan || '-'],
-      ['Dosen Pengajar', row.namaPengajar || row.nomorIndukPengajar || '-']
-    ];
-    details.forEach(function (pair) {
-      list.append(el('dt', null, pair[0]), el('dd', null, String(pair[1])));
-    });
-
-    portal.openModal({
-      title: 'Detail Jadwal Kuliah',
-      body: list,
-      actions: [{ label: 'Tutup', tone: 'neutral' }]
-    });
+  function compareTimeFields(aTime, bTime) {
+    const minA = parseMinutes(aTime);
+    const minB = parseMinutes(bTime);
+    if (minA !== null && minB !== null && minA !== minB) return minA - minB;
+    return String(aTime || '').localeCompare(String(bTime || ''));
   }
 
-  function toCalendarEntry(row) {
-    const dayNum = Number(row.hari);
-    const rawStart = parseMinutes(row.jamMulai);
-    const rawEnd = parseMinutes(row.jamSelesai);
-    if (dayNum < 1 || dayNum > 6 || rawStart === null || rawEnd === null || rawEnd <= rawStart) {
-      return null;
-    }
+  function compareLectureSessions(a, b) {
+    const startCmp = compareTimeFields(a.jamMulai, b.jamMulai);
+    if (startCmp !== 0) return startCmp;
+    const endCmp = compareTimeFields(a.jamSelesai, b.jamSelesai);
+    if (endCmp !== 0) return endCmp;
+    const courseCmp = courseTitle(a).localeCompare(courseTitle(b), 'id');
+    if (courseCmp !== 0) return courseCmp;
+    return String(a.kodeKelas || '').localeCompare(String(b.kodeKelas || ''), 'id');
+  }
 
-    const clampedStart = Math.max(START_MINUTE, Math.min(END_MINUTE - SLOT_MINUTES, rawStart));
-    const clampedEnd = Math.max(clampedStart + SLOT_MINUTES, Math.min(END_MINUTE, rawEnd));
-    const startSlot = Math.floor((clampedStart - START_MINUTE) / SLOT_MINUTES) + 1;
-    const endSlot = Math.ceil((clampedEnd - START_MINUTE) / SLOT_MINUTES) + 1;
-    const spanSlots = Math.max(1, Math.min(TOTAL_SLOTS - startSlot + 1, endSlot - startSlot));
+  function groupSessionsByDay(rows) {
+    const byDay = {};
+    rows.forEach(function (row) {
+      const dayNum = Number(row.hari);
+      if (dayNum < 1 || dayNum > 6) return;
+      if (!byDay[dayNum]) byDay[dayNum] = [];
+      byDay[dayNum].push(row);
+    });
 
-    return {
-      row: row,
-      dayNum: dayNum,
-      startSlot: startSlot,
-      endSlot: startSlot + spanSlots,
-      spanSlots: spanSlots,
-      lane: 1
+    return DAYS
+      .filter(function (day) { return byDay[day.num] && byDay[day.num].length > 0; })
+      .map(function (day) {
+        return {
+          num: day.num,
+          label: day.label,
+          sessions: byDay[day.num].slice().sort(compareLectureSessions)
+        };
+      });
+  }
+
+  function formatSessionType(rawType) {
+    const key = String(rawType || '').trim().toUpperCase();
+    return SESSION_TYPE_META[key] || {
+      label: String(rawType || '').trim() || '-',
+      badgeClass: 'adm-badge adm-badge-neutral'
     };
   }
 
-  function buildDayClusters(entries) {
-    const sorted = entries.slice().sort(function (a, b) {
-      if (a.startSlot !== b.startSlot) return a.startSlot - b.startSlot;
-      if (a.endSlot !== b.endSlot) return a.endSlot - b.endSlot;
-      return naturalRoomSort(String(a.row.ruangan || ''), String(b.row.ruangan || ''));
-    });
-
-    const clusters = [];
-    let current = null;
-    sorted.forEach(function (entry) {
-      if (!current || entry.startSlot >= current.endSlot) {
-        current = { startSlot: entry.startSlot, endSlot: entry.endSlot, items: [entry], cols: 1 };
-        clusters.push(current);
-      } else {
-        current.items.push(entry);
-        if (entry.endSlot > current.endSlot) current.endSlot = entry.endSlot;
-      }
-    });
-
-    clusters.forEach(function (cluster) {
-      const laneEnds = [];
-      cluster.items.forEach(function (entry) {
-        let laneIndex = -1;
-        for (let i = 0; i < laneEnds.length; i++) {
-          if (laneEnds[i] <= entry.startSlot) {
-            laneIndex = i;
-            break;
-          }
-        }
-        if (laneIndex === -1) {
-          if (laneEnds.length < MAX_LANES) {
-            laneIndex = laneEnds.length;
-            laneEnds.push(entry.endSlot);
-          } else {
-            laneIndex = MAX_LANES - 1;
-            laneEnds[laneIndex] = Math.max(laneEnds[laneIndex], entry.endSlot);
-          }
-        } else {
-          laneEnds[laneIndex] = entry.endSlot;
-        }
-        entry.lane = laneIndex + 1;
-      });
-      cluster.cols = Math.max(1, laneEnds.length);
-    });
-
-    return clusters;
+  function buildCourseCell(row) {
+    const td = el('td');
+    td.appendChild(el('div', 'adm-schedule-course', courseTitle(row)));
+    const kelasCode = String(row.kodeKelas || '').trim();
+    if (kelasCode) {
+      td.appendChild(el('div', 'adm-schedule-kelas', 'Kelas ' + kelasCode));
+    }
+    return td;
   }
 
-  // Blok di kalender hanya memuat nama mata kuliah dan kelas; warna menunjukkan tipe pertemuan (lihat legenda).
-  // Waktu, ruangan, tipe pertemuan, dan dosen pengajar ada di pop-up "Lihat detail".
-  function buildEventBlock(entry, clusterStartSlot) {
-    const row = entry.row;
-    const typeKey = String(row.tipePertemuan || '').trim().toUpperCase();
-    const typeClass = EVENT_TYPE_CLASS[typeKey] || 'adm-cal-event-other';
-    const judul = courseTitle(row);
-    const kelasText = 'Kelas ' + (row.kodeKelas || '-');
+  function buildSessionRow(row) {
+    const tr = el('tr');
+    const typeMeta = formatSessionType(row.tipePertemuan);
+    const typeTd = el('td');
+    typeTd.appendChild(el('span', typeMeta.badgeClass, typeMeta.label));
 
-    const block = el('div', 'adm-cal-event ' + typeClass);
-    block.dataset.lane = String(entry.lane);
-    block.dataset.relStart = String(entry.startSlot - clusterStartSlot + 1);
-    block.dataset.span = String(entry.spanSlots);
-    block.title = judul + ' - ' + kelasText;
+    const lecturer = String(row.namaPengajar || row.nomorIndukPengajar || '').trim() || '-';
+    const room = String(row.ruangan || '').trim() || '-';
 
-    const link = el('button', 'adm-cal-event-link', 'Lihat detail');
-    link.type = 'button';
-    link.setAttribute('aria-label', 'Lihat detail ' + judul + ', ' + kelasText);
-    link.addEventListener('click', function () {
-      openSessionModal(row);
+    tr.append(
+      el('td', 'adm-schedule-time', formatJamRentang(row.jamMulai, row.jamSelesai)),
+      buildCourseCell(row),
+      typeTd,
+      el('td', 'adm-schedule-lecturer', lecturer),
+      el('td', 'adm-nowrap', room)
+    );
+    return tr;
+  }
+
+  function buildDaySection(dayGroup) {
+    const section = el('section', 'adm-day-group');
+    const headingId = 'adm-day-heading-' + dayGroup.num;
+    section.setAttribute('aria-labelledby', headingId);
+
+    const header = el('div', 'adm-day-group-header');
+    const title = el('h2', 'adm-day-group-title', dayGroup.label);
+    title.id = headingId;
+    header.appendChild(title);
+
+    const tableWrap = el('div', 'adm-table-wrap');
+    const table = el('table', 'adm-table adm-schedule-table');
+    const colgroup = el('colgroup');
+    ['adm-col-waktu', 'adm-col-matkul', 'adm-col-jenis', 'adm-col-dosen', 'adm-col-ruangan'].forEach(function (colClass) {
+      colgroup.appendChild(el('col', colClass));
     });
 
-    // Kata "Kelas" dibungkus sendiri agar bisa disembunyikan pada blok 30 menit yang sangat sempit (tersisa huruf kelasnya).
-    const kelas = el('div', 'adm-cal-event-kelas');
-    kelas.append(el('span', 'adm-cal-event-kelas-label', 'Kelas '), document.createTextNode(row.kodeKelas || '-'));
+    const thead = el('thead');
+    const headRow = el('tr');
+    ['Waktu', 'Mata Kuliah & Kelas', 'Jenis Kuliah', 'Dosen Pengajar', 'Ruangan'].forEach(function (label) {
+      const th = el('th', null, label);
+      th.scope = 'col';
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
 
-    block.append(
-      el('div', 'adm-cal-event-title', judul),
-      kelas,
-      link
-    );
-    return block;
+    const tbody = el('tbody');
+    dayGroup.sessions.forEach(function (session) {
+      tbody.appendChild(buildSessionRow(session));
+    });
+
+    table.append(colgroup, thead, tbody);
+    tableWrap.appendChild(table);
+    section.append(header, tableWrap);
+    return section;
   }
 
   function renderKuliahView() {
-    dom.roomTitle.textContent = 'Jadwal Kuliah Mingguan';
-
-    const entries = state.kuliahRows.map(toCalendarEntry).filter(Boolean);
-    if (!entries.length) {
+    const dayGroups = groupSessionsByDay(state.kuliahRows);
+    if (!dayGroups.length) {
       renderEmptyState(
         'Belum Ada Jadwal Kuliah Reguler',
         'Jadwal kuliah untuk semester ini belum tersedia. Tambahkan melalui menu Data Mata Kuliah & Jadwal.'
@@ -349,62 +308,15 @@
       return;
     }
 
-    const wrap = el('div', 'adm-cal-wrap');
-    const grid = el('div', 'adm-cal-grid');
-
-    // Sesi yang jamnya bertumpuk ditaruh berdampingan; kolom hari dilebarkan sesuai jumlah sesi berdampingan terbanyak
-    // pada hari itu, jadi blok tidak terjepit (kalender bisa digeser ke samping).
-    const clustersByDay = {};
-    DAYS.forEach(function (day) {
-      const dayEntries = entries.filter(function (entry) { return entry.dayNum === day.num; });
-      const clusters = buildDayClusters(dayEntries);
-      clustersByDay[day.num] = clusters;
-      const lanes = clusters.reduce(function (max, cluster) { return Math.max(max, cluster.cols); }, 1);
-      grid.style.setProperty('--lanes-' + day.num, String(lanes));
+    const list = el('div', 'adm-day-list');
+    dayGroups.forEach(function (group) {
+      list.appendChild(buildDaySection(group));
     });
 
-    grid.appendChild(el('div', 'adm-cal-corner', 'Jam'));
-
-    DAYS.forEach(function (day) {
-      // Label dibungkus agar bisa menempel di area yang terlihat saat kolom hari yang lebar digeser.
-      const head = el('div', 'adm-cal-day-head');
-      head.appendChild(el('span', 'adm-cal-day-label', day.label));
-      head.dataset.day = String(day.num);
-      grid.appendChild(head);
-
-      const guide = el('div', 'adm-cal-col-guide');
-      guide.dataset.day = String(day.num);
-      grid.appendChild(guide);
-    });
-
-    for (let h = 0; h < HOUR_COUNT; h++) {
-      const timeCell = el('div', 'adm-cal-time', formatHourLabel(h));
-      timeCell.dataset.hour = String(h);
-      grid.appendChild(timeCell);
-    }
-
-    DAYS.forEach(function (day) {
-      clustersByDay[day.num].forEach(function (cluster) {
-        const clusterSpan = cluster.endSlot - cluster.startSlot;
-        const clusterEl = el('div', 'adm-cal-cluster');
-        clusterEl.dataset.day = String(day.num);
-        clusterEl.dataset.start = String(cluster.startSlot);
-        clusterEl.dataset.span = String(clusterSpan);
-        clusterEl.dataset.cols = String(cluster.cols);
-        clusterEl.dataset.rows = String(clusterSpan);
-
-        cluster.items.forEach(function (entry) {
-          clusterEl.appendChild(buildEventBlock(entry, cluster.startSlot));
-        });
-        grid.appendChild(clusterEl);
-      });
-    });
-
-    wrap.appendChild(grid);
     dom.ujianTableSection.classList.add('hidden');
     dom.content.classList.remove('hidden');
     portal.clear(dom.content);
-    dom.content.appendChild(wrap);
+    dom.content.appendChild(list);
   }
 
   function filteredExamRows() {
@@ -566,7 +478,6 @@
 
   function renderActiveTab() {
     const isKuliah = state.tab === 'kuliah';
-    dom.kuliahHeader.classList.toggle('hidden', !isKuliah);
     dom.ujianHeader.classList.toggle('hidden', isKuliah);
     dom.ujianSubtabs.classList.toggle('hidden', isKuliah);
     if (isKuliah) renderKuliahView();
@@ -660,7 +571,6 @@
       btn.setAttribute('aria-selected', String(active));
     });
     updateSubTabButtons();
-    dom.kuliahHeader.classList.toggle('hidden', initialTab !== 'kuliah');
     dom.ujianHeader.classList.toggle('hidden', initialTab === 'kuliah');
     dom.ujianSubtabs.classList.toggle('hidden', initialTab === 'kuliah');
 

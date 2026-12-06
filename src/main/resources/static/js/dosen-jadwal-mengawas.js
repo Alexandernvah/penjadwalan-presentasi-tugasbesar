@@ -1,4 +1,3 @@
-// dosen-jadwal-mengawas.js - UC-05: Mengelola Jadwal Mengawas Ujian (Pilih, Batalkan, Pindah, Ganti, Tukar, & Override Bentrok)
 (function () {
   'use strict';
 
@@ -33,7 +32,6 @@
     });
   }
 
-  const semesterLabelEl = document.getElementById('jmSemesterLabel');
   const summaryMyCountEl = document.getElementById('summary-my-count');
   const summaryTotalCountEl = document.getElementById('summary-total-count');
   const summaryUnassignedCountEl = document.getElementById('summary-unassigned-count');
@@ -520,9 +518,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------
-  // Custom Modern Dropdown Pickers (.jm-custom-select)
-  // ---------------------------------------------------------------------
   const customSelects = {};
 
   function initCustomSelect(config) {
@@ -758,9 +753,6 @@
     }
   });
 
-  // ---------------------------------------------------------------------
-  // Dynamic Transfer Impact Summary & Submit Guard
-  // ---------------------------------------------------------------------
   function buildImpactRow(label, valueText) {
     const row = el('div', 'jm-impact-row');
     row.appendChild(el('span', 'jm-impact-row-label', label));
@@ -862,9 +854,6 @@
     updateConflictCallout(swapExam);
   }
 
-  // ---------------------------------------------------------------------
-  // Mode Switcher & Modal Handlers
-  // ---------------------------------------------------------------------
   function setPindahMode(mode) {
     state.activePindahMode = mode;
     const isMove = mode === 'MOVE';
@@ -1261,9 +1250,6 @@
       }
 
       const data = await response.json();
-      if (semesterLabelEl && data.semesterLabel) {
-        semesterLabelEl.textContent = data.semesterLabel;
-      }
 
       state.myProctoringList = data.myProctoringList || [];
       state.semesterExams = data.semesterExams || [];

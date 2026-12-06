@@ -28,12 +28,6 @@ public class PengawasUjian {
     public PengawasUjian() {
     }
 
-    public PengawasUjian(PengawasUjianId id, Ujian ujian, Dosen dosen) {
-        this.id = id;
-        this.ujian = ujian;
-        this.dosen = dosen;
-    }
-
     public PengawasUjian(Ujian ujian, Dosen dosen) {
         this.ujian = ujian;
         this.dosen = dosen;

@@ -10,7 +10,6 @@
 </head>
 <body data-required-role="DOSEN">
   <div class="dosen-layout">
-    <!-- Sidebar Navigation -->
     <aside class="dosen-sidebar" aria-label="Sidebar Navigasi Dosen">
       <div class="dosen-sidebar-header">
         <div class="dosen-brand-badge">
@@ -90,9 +89,7 @@
       </nav>
     </aside>
 
-    <!-- Main Container -->
     <div class="dosen-main-container dosen-main">
-      <!-- Top Bar -->
       <header class="dosen-topbar">
         <div class="dosen-topbar-spacer"></div>
 
@@ -125,9 +122,7 @@
         </div>
       </header>
 
-      <!-- Main Content -->
       <main class="dosen-content">
-        <!-- Page Header -->
         <section class="dosen-welcome-section" aria-labelledby="heading-penjadwalan">
           <h1 id="heading-penjadwalan" class="dosen-welcome-title">Penentuan Jadwal Presentasi</h1>
           <p class="dosen-welcome-subtitle">
@@ -135,7 +130,6 @@
           </p>
         </section>
 
-        <!-- Top Filter Card (2 Columns Only) -->
         <section class="dosen-filter-card" aria-label="Filter Mata Kuliah dan Kelompok">
           <div class="dosen-penjadwalan-filter-2col">
             <div class="dosen-filter-field-group">
@@ -154,7 +148,6 @@
           </div>
         </section>
 
-        <!-- Inline Status Notification Banner -->
         <div id="penjadwalan-feedback-banner" class="dosen-feedback-banner banner-success hidden" role="status" aria-live="polite">
           <div class="dosen-feedback-banner-content">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -171,7 +164,6 @@
           </button>
         </div>
 
-        <!-- Centered Group Information Card (#card-informasi-kelompok) -->
         <section id="card-informasi-kelompok" class="dosen-group-info-card" aria-labelledby="title-informasi-kelompok">
           <div class="dosen-group-info-header">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -222,7 +214,6 @@
             <span id="badge-durasi-kelompok" class="dosen-badge-durasi">-</span>
           </div>
 
-          <!-- Current Schedule Banner (Visible when group already has a saved schedule) -->
           <div id="banner-jadwal-aktif" class="dosen-scheduled-banner hidden">
             <div class="dosen-scheduled-info">
               <span class="dosen-scheduled-label">Jadwal Presentasi Terdaftar</span>
@@ -251,7 +242,6 @@
     </div>
   </div>
 
-  <!-- MODAL 1: WEEKLY COMBINED SCHEDULE MATRIX (#modal-visualisasi-jadwal) -->
   <div id="modal-visualisasi-jadwal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-visualisasi-title">
     <div class="modal-dialog modal-visualisasi-dialog">
       <div class="modal-visualisasi-header">
@@ -265,7 +255,6 @@
       </div>
 
       <div class="modal-visualisasi-body">
-        <!-- 1. Period Mode Tabs -->
         <div class="jadwal-mode-tabs-wrapper">
           <div class="jadwal-mode-tabs" role="tablist" aria-label="Pilih Periode Jadwal">
             <button type="button" class="jadwal-mode-tab active" data-mode="REGULER" role="tab" aria-selected="true">
@@ -280,7 +269,6 @@
           </div>
         </div>
 
-        <!-- 2. Color Legend Bar -->
         <div class="jadwal-legend-bar" aria-label="Keterangan Warna Jadwal">
           <span class="jadwal-legend-entry">
             <span class="legend-swatch swatch-blue" aria-hidden="true"></span>
@@ -300,7 +288,6 @@
           </span>
         </div>
 
-        <!-- 3. Week Navigation Bar -->
         <div class="jadwal-week-navbar">
           <button type="button" id="btn-pekan-sebelumnya" class="btn-week-nav">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -309,7 +296,7 @@
             <span>Pekan Sebelumnya</span>
           </button>
 
-          <span id="label-rentang-pekan" class="jadwal-week-range-label">05 Oktober 2026 - 09 Oktober 2026</span>
+          <span id="label-rentang-pekan" class="jadwal-week-range-label">Memuat rentang pekan...</span>
 
           <button type="button" id="btn-pekan-selanjutnya" class="btn-week-nav">
             <span>Pekan Selanjutnya</span>
@@ -319,17 +306,16 @@
           </button>
         </div>
 
-        <!-- 4. Weekly Timetable Grid (Senin - Jumat, 07:00 - 18:00) -->
         <div class="jadwal-weekly-table-container">
           <table class="jadwal-weekly-table" aria-label="Matriks Jadwal Mingguan">
             <thead>
               <tr id="thead-row-hari">
                 <th scope="col">Waktu</th>
-                <th scope="col"><span class="jadwal-th-day">Senin</span><span class="jadwal-th-date">05 Okt</span></th>
-                <th scope="col"><span class="jadwal-th-day">Selasa</span><span class="jadwal-th-date">06 Okt</span></th>
-                <th scope="col"><span class="jadwal-th-day">Rabu</span><span class="jadwal-th-date">07 Okt</span></th>
-                <th scope="col"><span class="jadwal-th-day">Kamis</span><span class="jadwal-th-date">08 Okt</span></th>
-                <th scope="col"><span class="jadwal-th-day">Jumat</span><span class="jadwal-th-date">09 Okt</span></th>
+                <th scope="col"><span class="jadwal-th-day">Senin</span><span class="jadwal-th-date"></span></th>
+                <th scope="col"><span class="jadwal-th-day">Selasa</span><span class="jadwal-th-date"></span></th>
+                <th scope="col"><span class="jadwal-th-day">Rabu</span><span class="jadwal-th-date"></span></th>
+                <th scope="col"><span class="jadwal-th-day">Kamis</span><span class="jadwal-th-date"></span></th>
+                <th scope="col"><span class="jadwal-th-day">Jumat</span><span class="jadwal-th-date"></span></th>
               </tr>
             </thead>
             <tbody id="tbody-matriks-mingguan">
@@ -347,7 +333,6 @@
     </div>
   </div>
 
-  <!-- MODAL 2A: SAFE SLOT CONFIRMATION (#modal-konfirmasi-slot) -->
   <div id="modal-konfirmasi-slot" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-slot-aman-title">
     <div class="modal-dialog modal-slot-aman-dialog">
       <div class="modal-header">
@@ -361,17 +346,13 @@
       </div>
 
       <div class="modal-body">
-        <p id="teks-konfirmasi-slot-aman" class="slot-confirm-copy">
-          Anda memilih hari Rabu, 07 Okt pada rentang jam 10:00 - 11:00. Semua anggota kelompok dapat hadir.
-        </p>
+        <p id="teks-konfirmasi-slot-aman" class="slot-confirm-copy"></p>
 
         <div class="dosen-form-group">
           <label id="label-subslot-aman" for="select-subslot-aman" class="dosen-form-label">
             Pilih Slot Waktu Spesifik
           </label>
-          <select id="select-subslot-aman" class="dosen-form-input">
-            <option value="10:00-10:30">10:00 - 10:30</option>
-          </select>
+          <select id="select-subslot-aman" class="dosen-form-input"></select>
         </div>
       </div>
 
@@ -387,7 +368,6 @@
     </div>
   </div>
 
-  <!-- MODAL 2B: PARTIAL CONFLICT WARNING & OVERRIDE (#modal-peringatan-bentrok) -->
   <div id="modal-peringatan-bentrok" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-bentrok-title">
     <div class="modal-dialog modal-bentrok-dialog">
       <div class="modal-amber-warning-header">
@@ -408,17 +388,13 @@
       </div>
 
       <div class="modal-bentrok-body">
-        <p id="teks-peringatan-bentrok" class="slot-confirm-copy">
-          Anda memilih hari Senin, 05 Okt pada rentang jam 08:00 - 10:00. Mahasiswa atas nama Andi, Rizky, Salsabila berhalangan hadir (Kuliah ASD). Apakah Anda yakin ingin memaksakan jadwal ini?
-        </p>
+        <p id="teks-peringatan-bentrok" class="slot-confirm-copy"></p>
 
         <div class="dosen-form-group">
           <label id="label-subslot-bentrok" for="select-subslot-bentrok" class="dosen-form-label">
             Pilih Slot Waktu Spesifik
           </label>
-          <select id="select-subslot-bentrok" class="dosen-form-input">
-            <option value="08:00-08:30">08:00 - 08:30</option>
-          </select>
+          <select id="select-subslot-bentrok" class="dosen-form-input"></select>
         </div>
       </div>
 
@@ -434,7 +410,6 @@
     </div>
   </div>
 
-  <!-- Minimalist Modal Dialog: Konfirmasi Batalkan Jadwal -->
   <div id="modal-konfirmasi-batal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="batal-modal-title">
     <div class="modal-card modal-delete-card">
       <div class="modal-delete-icon-wrapper">
@@ -448,7 +423,7 @@
       <div class="modal-delete-content">
         <h3 id="batal-modal-title" class="modal-delete-title">Batalkan Jadwal Presentasi</h3>
         <p id="batal-modal-desc" class="modal-delete-desc">
-          Apakah Anda yakin ingin membatalkan jadwal presentasi <strong id="batal-group-name">Kelompok 1</strong>?
+          Apakah Anda yakin ingin membatalkan jadwal presentasi <strong id="batal-group-name"></strong>?
         </p>
         <p class="modal-delete-subdesc">
           Jadwal presentasi kelompok ini akan dihapus dan Anda dapat memilih ulang slot waktu baru.

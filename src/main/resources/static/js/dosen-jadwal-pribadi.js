@@ -1,10 +1,6 @@
-// dosen-jadwal-pribadi.js - Lecturer personal schedule: routine classes, exam supervision, presentations
 (function () {
   'use strict';
 
-  // ---------------------------------------------------------------------
-  // Profile dropdown (consistent with the other lecturer pages)
-  // ---------------------------------------------------------------------
   const profileBtn = document.getElementById('btn-lecturer-profile-menu');
   const dropdownPanel = document.getElementById('lecturer-dropdown-panel');
   const logoutBtn = document.getElementById('btn-lecturer-logout');
@@ -36,9 +32,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------
-  // DOM references
-  // ---------------------------------------------------------------------
   const filterButtons = document.querySelectorAll('.jp-segmented-btn');
   const filterCountSemua = document.getElementById('filter-count-semua');
   const filterCountUjian = document.getElementById('filter-count-ujian');
@@ -60,7 +53,6 @@
   const listPresentasi = document.getElementById('list-jadwal-presentasi');
   const errorBanner = document.getElementById('jp-error-banner');
   const errorText = document.getElementById('jp-error-text');
-  const semesterLabel = document.getElementById('jpSemesterLabel');
 
   const modalMahasiswa = document.getElementById('modal-daftar-mahasiswa');
   const btnCloseMahasiswa = document.getElementById('btn-close-modal-mahasiswa');
@@ -85,9 +77,6 @@
   const detailAnggotaCount = document.getElementById('detail-anggota-count');
   const detailAnggota = document.getElementById('detail-anggota');
 
-  // ---------------------------------------------------------------------
-  // State
-  // ---------------------------------------------------------------------
   let activeFilter = 'SEMUA';
   let activeStudents = [];
   let lastFocusedElement = null;
@@ -103,9 +92,6 @@
     eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>'
   };
 
-  // ---------------------------------------------------------------------
-  // DOM helpers (all dynamic text goes through textContent)
-  // ---------------------------------------------------------------------
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -141,9 +127,6 @@
     return el('div', 'jp-empty', message);
   }
 
-  // ---------------------------------------------------------------------
-  // Formatting
-  // ---------------------------------------------------------------------
   function parseIsoDate(iso) {
     const parts = String(iso || '').split('-').map(function (p) { return parseInt(p, 10); });
     if (parts.length !== 3 || parts.some(isNaN)) return null;
@@ -171,9 +154,6 @@
     return kode + ' - ' + nama;
   }
 
-  // ---------------------------------------------------------------------
-  // Counters & Summary Strip
-  // ---------------------------------------------------------------------
   function updateCounts(rutinCount, ujianCount, presentasiCount) {
     const totalSemua = rutinCount + ujianCount + presentasiCount;
 
@@ -190,9 +170,6 @@
     if (sectionCountPresentasi) sectionCountPresentasi.textContent = presentasiCount + ' Kelompok';
   }
 
-  // ---------------------------------------------------------------------
-  // Rendering: Jadwal Rutin
-  // ---------------------------------------------------------------------
   function renderRutin(items) {
     clear(listRutin);
     if (!items.length) {
@@ -247,9 +224,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------
-  // Rendering: Jadwal Ujian & Presentasi (3-Zone Horizontal Cards)
-  // ---------------------------------------------------------------------
   function dateBlock(iso) {
     const p = dateParts(iso);
     const block = el('div', 'jp-date-block');
@@ -347,9 +321,6 @@
     });
   }
 
-  // ---------------------------------------------------------------------
-  // Modals
-  // ---------------------------------------------------------------------
   function openModal(modal, focusTarget) {
     lastFocusedElement = document.activeElement;
     modal.classList.add('active');
@@ -463,9 +434,6 @@
     renderStudentRows(inputCariMahasiswa.value);
   });
 
-  // ---------------------------------------------------------------------
-  // Segmented filter
-  // ---------------------------------------------------------------------
   function applyFilter(filter) {
     activeFilter = filter;
 
@@ -487,9 +455,6 @@
     });
   });
 
-  // ---------------------------------------------------------------------
-  // Data loading
-  // ---------------------------------------------------------------------
   function showError(message) {
     errorText.textContent = message;
     errorBanner.classList.remove('hidden');
@@ -513,10 +478,6 @@
 
       const data = await response.json();
       hideError();
-
-      if (semesterLabel && data.semesterAktif) {
-        semesterLabel.textContent = data.semesterAktif;
-      }
 
       const rutin = data.jadwalRutin || [];
       const ujian = data.jadwalUjian || [];

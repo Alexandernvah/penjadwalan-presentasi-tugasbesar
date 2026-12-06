@@ -1,9 +1,3 @@
-/* ==========================================================================
-   Dosen Stylesheet (dosen.css)
-   Scoped styling for Timetable matrix, conflict alerts, and agenda cards
-   ========================================================================== */
-
-/* Conflict Alert Callout */
 .conflict-alert-banner {
   background-color: #fff1f2;
   border: 1px solid #fecdd3;
@@ -44,7 +38,6 @@
   font-weight: bold;
 }
 
-/* Timetable Matrix Grid (07:00 - 18:00) */
 .timetable-wrapper {
   overflow-x: auto;
   border: 1px solid var(--border-color);
@@ -94,7 +87,6 @@
   background-color: var(--bg-muted);
 }
 
-/* Slot Slot Badges inside Timetable */
 .slot-cell-content {
   width: 100%;
   height: 100%;
@@ -149,7 +141,6 @@
   opacity: 0.85;
 }
 
-/* Agenda / Schedule Filter Tabs & Cards */
 .agenda-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -239,7 +230,6 @@
   margin-bottom: 1rem;
 }
 
-/* Conflict Override Modal Extra Styling */
 .conflict-detail-box {
   background-color: #fff1f2;
   border: 1px solid #fecdd3;
@@ -255,17 +245,12 @@
   margin-bottom: 0.5rem;
 }
 
-/* ==========================================================================
-   Lecturer Dashboard Layout & Components
-   ========================================================================== */
-
 .dosen-layout {
   display: flex;
   min-height: 100vh;
   background-color: var(--bg-page);
 }
 
-/* Sidebar Navigation */
 .dosen-sidebar {
   width: 270px;
   background-color: #0b2545;
@@ -302,7 +287,6 @@
   object-fit: contain;
 }
 
-/* Navigation List */
 .dosen-nav-list {
   list-style: none;
   padding: 1.25rem 0.85rem;
@@ -367,7 +351,6 @@
   line-height: 1.4;
 }
 
-/* Main Area Container */
 .dosen-main-container {
   flex: 1;
   display: flex;
@@ -376,7 +359,6 @@
   background-color: #f8fafc;
 }
 
-/* Top Bar */
 .dosen-topbar {
   height: 4rem;
   background-color: #ffffff;
@@ -545,13 +527,11 @@
   flex-shrink: 0;
 }
 
-/* Page Content Body */
 .dosen-content {
   padding: 2rem 2.5rem;
   flex: 1;
 }
 
-/* Welcome Section */
 .dosen-welcome-section {
   margin-bottom: 2rem;
 }
@@ -573,7 +553,6 @@
   margin-bottom: 0;
 }
 
-/* Quick Action Cards (3-Column Grid) */
 .dosen-actions-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -644,7 +623,6 @@
   margin: 0;
 }
 
-/* Assigned Courses Card ("Mata Kuliah Yang Diajar") */
 .dosen-courses-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
@@ -676,7 +654,6 @@
   line-height: 1.3;
 }
 
-/* Dynamic List Container */
 .dosen-course-list {
   display: flex;
   flex-direction: column;
@@ -735,11 +712,6 @@
   border-top: 1px solid #f1f5f9;
 }
 
-/* ==========================================================================
-   Kelola Kelompok Module Styles
-   ========================================================================== */
-
-/* Course Filter Card */
 .dosen-filter-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
@@ -777,7 +749,6 @@
   box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
 }
 
-/* Group Section Header */
 .dosen-section-bar {
   display: flex;
   align-items: center;
@@ -838,7 +809,6 @@
   border-color: #94a3b8;
 }
 
-/* Group Cards Grid */
 .dosen-kelompok-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -913,8 +883,6 @@
   margin: 0 0 1rem 0;
 }
 
-
-/* Responsive adjustments */
 @media (max-width: 900px) {
   .dosen-layout {
     flex-direction: column;
@@ -936,7 +904,6 @@
   }
 }
 
-/* Outlined Topic Container */
 .dosen-topic-container {
   display: flex;
   align-items: flex-start;
@@ -1094,7 +1061,6 @@
   stroke: #15803d;
 }
 
-/* Modal Form Specifics & Compact Polish */
 #modal-tambah-kelompok .modal-dialog,
 #modal-edit-kelompok .modal-dialog {
   max-width: 460px;
@@ -1237,7 +1203,6 @@
   line-height: 1.4;
 }
 
-/* Card Action Dropdown Menu */
 .card-action-menu {
   position: absolute;
   right: 12px;
@@ -1293,7 +1258,6 @@
   background-color: #fef2f2;
 }
 
-/* Minimalist Confirmation Modal Card */
 .modal-card.modal-delete-card {
   max-width: 420px;
   width: 90%;
@@ -1414,15 +1378,10 @@
   outline-offset: 2px;
 }
 
-/* ====
-   Matriks Penjadwalan & Conflict Detection Module Styles (5-Screen Workflow)
-   ==== */
-
 .hidden {
   display: none !important;
 }
 
-/* Top Filter Card (2 Columns Only) */
 .dosen-penjadwalan-filter-2col {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1441,7 +1400,6 @@
   height: 42px;
 }
 
-/* Inline Status Banner */
 .dosen-feedback-banner {
   max-width: 640px;
   margin: 0 auto 16px auto;
@@ -1492,7 +1450,6 @@
   justify-content: center;
 }
 
-/* Screen 1: Centered Group Information Card */
 .dosen-group-info-card {
   max-width: 640px;
   margin: 24px auto;
@@ -1561,7 +1518,6 @@
   font-style: italic;
 }
 
-/* Member List Section inside Centered Card */
 .dosen-group-members-block {
   display: flex;
   flex-direction: column;
@@ -1640,7 +1596,6 @@
   flex-shrink: 0;
 }
 
-/* Duration Box */
 .dosen-duration-box {
   display: flex;
   align-items: center;
@@ -1680,7 +1635,6 @@
   border-radius: 9999px;
 }
 
-/* Current Schedule Banner */
 .dosen-scheduled-banner {
   display: flex;
   align-items: center;
@@ -1738,7 +1692,6 @@
   height: 14px;
 }
 
-/* Primary Trigger Button: Full-Width Outlined Blue */
 .dosen-btn-outline-primary-block {
   width: 100%;
   display: inline-flex;
@@ -1766,10 +1719,6 @@
   height: 18px;
   flex-shrink: 0;
 }
-
-/* ====
-   Modal 1: Weekly Combined Schedule Matrix (#modal-visualisasi-jadwal)
-   ==== */
 
 #modal-visualisasi-jadwal .modal-dialog.modal-visualisasi-dialog {
   max-width: 1080px;
@@ -1811,7 +1760,6 @@
   justify-content: flex-end;
 }
 
-/* 1. Period Mode Tabs (Top Center) */
 .jadwal-mode-tabs-wrapper {
   display: flex;
   justify-content: center;
@@ -1850,7 +1798,6 @@
   box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
 }
 
-/* 2. Color Legend Bar */
 .jadwal-legend-bar {
   display: flex;
   align-items: center;
@@ -1896,7 +1843,6 @@
   background-color: #eab308;
 }
 
-/* 3. Week Navigation Bar */
 .jadwal-week-navbar {
   display: flex;
   align-items: center;
@@ -1938,7 +1884,6 @@
   text-align: center;
 }
 
-/* 4. Weekly Timetable Grid (Senin - Jumat, 07:00 - 18:00) */
 .jadwal-weekly-table-container {
   overflow-x: auto;
   min-height: 520px;
@@ -2009,7 +1954,6 @@
   white-space: nowrap;
 }
 
-/* 4 Visual Cell States inside Weekly Table */
 .jadwal-cell-box {
   width: 100%;
   height: 100%;
@@ -2025,7 +1969,6 @@
   transition: filter 0.15s ease, box-shadow 0.15s ease;
 }
 
-/* State A: KOSONG (Green) */
 td.cell-state-kosong {
   background-color: #dcfce7;
   cursor: pointer;
@@ -2051,7 +1994,6 @@ td.cell-state-kosong:hover {
   flex-shrink: 0;
 }
 
-/* State B: PRIORITAS_KELAS (Blue) */
 td.cell-state-prioritas {
   background-color: #dbeafe;
   cursor: pointer;
@@ -2099,7 +2041,6 @@ td.cell-state-prioritas:hover {
   line-height: 1.25;
 }
 
-/* State C: BENTROK_MAHASISWA (Red) */
 td.cell-state-bentrok-mhs {
   background-color: #fee2e2;
   cursor: pointer;
@@ -2116,7 +2057,6 @@ td.cell-state-bentrok-mhs:hover {
   line-height: 1.3;
 }
 
-/* State D: BENTROK_DOSEN (Amber/Yellow) */
 td.cell-state-bentrok-dosen {
   background-color: #fef9c3;
   cursor: not-allowed;
@@ -2148,7 +2088,6 @@ td.cell-state-bentrok-dosen {
   color: #a16207;
 }
 
-/* State E: TERJADWAL (Indigo / Purple) */
 td.cell-state-terjadwal {
   background-color: #e0e7ff;
   border-color: #c7d2fe;
@@ -2184,7 +2123,6 @@ td.cell-state-terjadwal:hover {
   color: #4338ca;
 }
 
-/* State F: TERSEDIA_SEBAGIAN (Standard Green Theme Matching KOSONG) */
 td.cell-state-tersedia-sebagian {
   background-color: #dcfce7;
   cursor: pointer;
@@ -2234,10 +2172,6 @@ td.cell-state-tersedia-sebagian:hover {
   line-height: 1.25;
 }
 
-/* ====
-   Modal 2A: Safe Slot Confirmation (#modal-konfirmasi-slot)
-   ==== */
-
 #modal-konfirmasi-slot .modal-dialog.modal-slot-aman-dialog {
   max-width: 460px;
   width: 92%;
@@ -2272,10 +2206,6 @@ td.cell-state-tersedia-sebagian:hover {
   line-height: 1.55;
   margin: 0;
 }
-
-/* ====
-   Modal 2B: Partial Conflict Warning & Override (#modal-peringatan-bentrok)
-   ==== */
 
 #modal-peringatan-bentrok .modal-dialog.modal-bentrok-dialog {
   max-width: 480px;
@@ -2389,15 +2319,10 @@ td.cell-state-tersedia-sebagian:hover {
   }
 }
 
-/* ====
-   Jadwal Pribadi Dosen (jadwal-pribadi.html)
-   ==== */
-
 .jp-main {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
-/* Page Header & Semester Pill */
 .jp-page-header {
   display: flex;
   align-items: center;
@@ -2418,26 +2343,6 @@ td.cell-state-tersedia-sebagian:hover {
   gap: 12px;
 }
 
-.jp-semester-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #1d4ed8;
-  background-color: #eff6ff;
-  border: 1px solid #dbeafe;
-  border-radius: 9999px;
-}
-
-.jp-semester-badge svg {
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
-}
-
-/* Segmented Filter Pill Group */
 .jp-segmented {
   display: inline-flex;
   align-items: center;
@@ -2498,7 +2403,6 @@ td.cell-state-tersedia-sebagian:hover {
   outline-offset: 2px;
 }
 
-/* 3-Card Summary Strip */
 .jp-summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2570,7 +2474,6 @@ td.cell-state-tersedia-sebagian:hover {
   letter-spacing: -0.01em;
 }
 
-/* Modern Section Headers */
 .jp-section {
   margin-bottom: 2rem;
 }
@@ -2640,7 +2543,6 @@ td.cell-state-tersedia-sebagian:hover {
   border-radius: 12px;
 }
 
-/* Shared Badges & Typography */
 .jp-badge {
   display: inline-flex;
   align-items: center;
@@ -2732,7 +2634,6 @@ td.cell-state-tersedia-sebagian:hover {
   color: #64748b;
 }
 
-/* Section 1: Quiet SaaS Routine Course Cards */
 .jp-rutin-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2846,7 +2747,6 @@ td.cell-state-tersedia-sebagian:hover {
   transform: translateX(3px);
 }
 
-/* Sections 2 & 3: Compact 3-Zone Horizontal Agenda Cards */
 .jp-event-card {
   display: flex;
   align-items: center;
@@ -3019,7 +2919,6 @@ td.cell-state-tersedia-sebagian:hover {
   border-color: #86efac;
 }
 
-/* Polished Modals */
 .modal-overlay.jp-modal-overlay {
   background-color: rgba(15, 23, 42, 0.45);
   backdrop-filter: blur(4px);
@@ -3142,7 +3041,6 @@ td.cell-state-tersedia-sebagian:hover {
   border-top: 1px solid #e2e8f0;
 }
 
-/* Student List Modal Internals */
 .jp-course-summary {
   display: flex;
   align-items: center;
@@ -3315,7 +3213,6 @@ td.cell-state-tersedia-sebagian:hover {
   color: #64748b;
 }
 
-/* Presentation Detail Modal (Linear / Stripe Precision) */
 .jp-pres-header {
   flex-shrink: 0;
   padding: 24px 28px 20px 28px;
@@ -3621,9 +3518,6 @@ td.cell-state-tersedia-sebagian:hover {
     align-items: flex-start;
   }
 }
-/* ====
-   Dashboard Dosen (dashboard.html)
-   ==== */
 
 .db-main {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -3640,26 +3534,6 @@ td.cell-state-tersedia-sebagian:hover {
   gap: 12px;
 }
 
-.db-semester-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #1d4ed8;
-  background-color: #eff6ff;
-  border: 1px solid #dbeafe;
-  border-radius: 9999px;
-}
-
-.db-semester-badge svg {
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
-}
-
-/* Polished 3-Column Quick Action Cards */
 .db-actions-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3767,7 +3641,6 @@ td.cell-state-tersedia-sebagian:hover {
   color: #64748b;
 }
 
-/* Presentation Section */
 .db-section {
   margin-bottom: 2rem;
 }
@@ -3863,7 +3736,6 @@ td.cell-state-tersedia-sebagian:hover {
   border-radius: 12px;
 }
 
-/* Sleek 3-Zone Presentation Cards */
 .db-event-card {
   display: flex;
   align-items: center;
@@ -4032,7 +3904,6 @@ td.cell-state-tersedia-sebagian:hover {
   border-color: #86efac;
 }
 
-/* Empty State Card */
 .db-empty-card {
   display: flex;
   flex-direction: column;
@@ -4110,10 +3981,6 @@ td.cell-state-tersedia-sebagian:hover {
     width: 100%;
   }
 }
-
-/* ====
-   Jadwal Mengawas Ujian (jadwal-mengawas.html)
-   ==== */
 
 .jm-main .jp-summary-card,
 .jm-summary-card {
@@ -4403,10 +4270,6 @@ td.cell-state-tersedia-sebagian:hover {
   outline-offset: 2px;
 }
 
-/* ==========================================================================
-   Modals (Linear / Stripe Precision Polish)
-   ========================================================================== */
-
 .is-hidden {
   display: none !important;
 }
@@ -4561,7 +4424,6 @@ td.cell-state-tersedia-sebagian:hover {
   color: #334155;
 }
 
-/* Source Exam Inset Card */
 .jm-source-box {
   display: flex;
   flex-direction: column;
@@ -4608,7 +4470,6 @@ td.cell-state-tersedia-sebagian:hover {
   color: #64748b;
 }
 
-/* Linear-style Segmented Mode Switcher */
 .jm-mode-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -4663,7 +4524,6 @@ td.cell-state-tersedia-sebagian:hover {
   color: #0f172a;
 }
 
-/* Custom Modern Dropdown Picker (.jm-custom-select) */
 .jm-custom-select {
   position: relative;
   width: 100%;
@@ -4913,7 +4773,6 @@ td.cell-state-tersedia-sebagian:hover {
   color: #64748b;
 }
 
-/* Dynamic Transfer Impact Summary Card */
 .jm-impact-card {
   display: flex;
   flex-direction: column;
@@ -4985,7 +4844,6 @@ td.cell-state-tersedia-sebagian:hover {
   color: #0f172a;
 }
 
-/* Inline Conflict Callout Inside Modal */
 .jm-modal-conflict-callout {
   display: flex;
   align-items: flex-start;
@@ -5024,7 +4882,6 @@ td.cell-state-tersedia-sebagian:hover {
   color: #78350f;
 }
 
-/* Subtle Info Callout */
 .jm-info-callout {
   display: flex;
   align-items: flex-start;
@@ -5055,7 +4912,6 @@ td.cell-state-tersedia-sebagian:hover {
   border-radius: 10px;
 }
 
-/* Modal Footer & Buttons */
 .jm-modal-footer {
   display: flex;
   align-items: center;

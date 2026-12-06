@@ -13,7 +13,6 @@ import java.util.Optional;
 @Repository
 public interface AnggotaKelompokRepository extends JpaRepository<AnggotaKelompok, Integer> {
     List<AnggotaKelompok> findByKelompok_IdKelompok(Integer idKelompok);
-    List<AnggotaKelompok> findByKelas_IdKelas(Integer idKelas);
     void deleteByKelompok_IdKelompok(Integer idKelompok);
     boolean existsByMahasiswa_NpmAndKelas_IdKelas(String npm, Integer idKelas);
     boolean existsByMahasiswa_Npm(String npm);

@@ -63,7 +63,6 @@ public class NamaDosenPengajarResolver {
         List<Integer> idKelas = daftarKelas.stream().map(Kelas::getIdKelas).toList();
         Map<Integer, Set<String>> hasil = new HashMap<>();
         for (Kuliah kuliah : kuliahRepository.findByKelasIdsWithDetails(idKelas)) {
-            // Set menghindari nama ganda untuk kelas yang punya kuliah teori dan praktikum
             hasil.computeIfAbsent(kuliah.getKelas().getIdKelas(), key -> new LinkedHashSet<>())
                 .add(kuliah.getDosenPengajar().getNama());
         }

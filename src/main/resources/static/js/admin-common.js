@@ -1,4 +1,3 @@
-// admin-common.js - sidebar, top bar, API client, toast and modal helpers shared by every Admin page.
 // The shell markup reuses the .dosen-* classes so the Admin portal matches the Mahasiswa portal.
 (function () {
   'use strict';
@@ -68,7 +67,9 @@
     const trimmed = String(kode || '').trim();
     if (!trimmed) return '';
     if (/^\d{5}$/.test(trimmed)) {
-      return '20' + trimmed.slice(0, 2) + '/20' + trimmed.slice(2, 4);
+      const years = '20' + trimmed.slice(0, 2) + '/20' + trimmed.slice(2, 4);
+      const term = { '1': 'Ganjil', '2': 'Genap', '3': 'Pendek' }[trimmed.slice(4, 5)];
+      return term ? years + ' - ' + term : years;
     }
     return trimmed;
   }

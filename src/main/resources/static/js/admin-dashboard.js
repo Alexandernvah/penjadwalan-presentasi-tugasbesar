@@ -1,4 +1,3 @@
-// admin-dashboard.js - semester schedule readiness card and system summary metrics.
 (function () {
   'use strict';
 

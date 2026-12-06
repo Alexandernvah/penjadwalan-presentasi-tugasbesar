@@ -1,4 +1,3 @@
-// mahasiswa-input-matakuliah.js - Input Mata Kuliah: pick one class per course, confirm, save once (locked)
 (function () {
   'use strict';
 
@@ -25,9 +24,6 @@
   let pendingSelection = [];
   let opener = null;
 
-  // ---------------------------------------------------------------------
-  // Table
-  // ---------------------------------------------------------------------
   function courseLabel(course) {
     const label = el('div');
     label.append(el('strong', 'mhs-course-code', course.kodeMatkul), document.createTextNode(' - ' + course.namaMatkul));
@@ -123,9 +119,6 @@
     saveButton.disabled = data.sudahTerkunci || rows.length === 0;
   }
 
-  // ---------------------------------------------------------------------
-  // Validation and confirmation modal
-  // ---------------------------------------------------------------------
   function collectSelection() {
     return rows
       .filter(function (row) { return row.checkbox.checked; })
@@ -197,9 +190,6 @@
     openModal();
   }
 
-  // ---------------------------------------------------------------------
-  // Save
-  // ---------------------------------------------------------------------
   function setSubmitting(value) {
     isSubmitting = value;
     confirmButton.disabled = value;
@@ -241,9 +231,6 @@
     }
   }
 
-  // ---------------------------------------------------------------------
-  // Load
-  // ---------------------------------------------------------------------
   async function load() {
     portal.clearBanner(banner);
     saveButton.disabled = true;
@@ -254,7 +241,6 @@
       applyState(data);
     } catch (err) {
       renderMessageRow('Daftar mata kuliah tidak dapat ditampilkan.');
-      portal.showSemester('Semester tidak tersedia');
       portal.showBanner(banner, 'danger', portal.errorMessage(err), { label: 'Muat Ulang', onClick: load });
     }
   }

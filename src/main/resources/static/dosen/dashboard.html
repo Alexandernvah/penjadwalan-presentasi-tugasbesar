@@ -10,7 +10,6 @@
 </head>
 <body data-required-role="DOSEN">
   <div class="dosen-layout">
-    <!-- Sidebar Navigation -->
     <aside class="dosen-sidebar" aria-label="Sidebar Navigasi Dosen">
       <div class="dosen-sidebar-header">
         <div class="dosen-brand-badge">
@@ -90,9 +89,7 @@
       </nav>
     </aside>
 
-    <!-- Main Container -->
     <div class="dosen-main-container">
-      <!-- Top Bar -->
       <header class="dosen-topbar">
         <div class="dosen-topbar-spacer"></div>
 
@@ -125,28 +122,16 @@
         </div>
       </header>
 
-      <!-- Dashboard Main Content -->
       <main class="dosen-content db-main">
-        <!-- Welcome Header -->
         <section class="db-header" aria-labelledby="heading-dashboard-dosen">
           <div class="db-title-row">
             <h1 id="heading-dashboard-dosen" class="dosen-welcome-title">Dashboard Dosen</h1>
-            <span class="db-semester-badge">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                <line x1="16" y1="2" x2="16" y2="6"></line>
-                <line x1="8" y1="2" x2="8" y2="6"></line>
-                <line x1="3" y1="10" x2="21" y2="10"></line>
-              </svg>
-              <span id="dashboardSemesterLabel">Memuat semester...</span>
-            </span>
           </div>
           <p id="welcome-lecturer-subtitle" class="dosen-welcome-subtitle">
             Selamat datang kembali, <span id="welcome-lecturer-name">Memuat...</span>.
           </p>
         </section>
 
-        <!-- Quick Action Cards (3-Column Grid) -->
         <section class="db-actions-grid" aria-label="Akses Cepat Pengelolaan">
           <a href="kelola-kelompok.html" class="db-action-card">
             <div class="db-action-top">
@@ -213,7 +198,6 @@
           </a>
         </section>
 
-        <!-- Scheduled Presentations Section (Presentation Schedule Only) -->
         <section id="section-presentasi-dashboard" class="db-section" aria-labelledby="heading-jadwal-presentasi">
           <div class="db-section-header">
             <div class="db-section-heading">
@@ -247,7 +231,6 @@
     </div>
   </div>
 
-  <!-- MODAL: DETAIL PRESENTASI -->
   <div id="modal-detail-presentasi-db" class="modal-overlay jp-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="db-detail-kelompok">
     <div class="modal-dialog jp-modal-dialog jp-modal-presentasi">
       <div class="jp-pres-header">

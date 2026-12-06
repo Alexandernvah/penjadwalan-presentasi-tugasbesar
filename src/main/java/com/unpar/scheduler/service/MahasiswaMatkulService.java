@@ -119,7 +119,6 @@ public class MahasiswaMatkulService {
             .collect(Collectors.toSet());
         Map<Integer, String> dosenPerKelas = namaDosenPengajarResolver.resolve(semuaKelas);
 
-        // TreeMap: mata kuliah tampil terurut berdasarkan kode
         Map<String, List<Kelas>> kelasPerMatkul = new TreeMap<>();
         for (Kelas kelas : semuaKelas) {
             kelasPerMatkul

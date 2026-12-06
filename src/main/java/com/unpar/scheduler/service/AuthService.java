@@ -13,6 +13,7 @@ import com.unpar.scheduler.repository.MahasiswaRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,25 +29,26 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class AuthService {
 
-    private static final String JWT_SECRET = "unpar-tubes-scheduler-jwt-secret-key-2026-informatika-secure";
-    private static final long JWT_EXPIRATION_MS = 24L * 60L * 60L * 1000L;
-
     private final AkunRepository akunRepository;
     private final DosenRepository dosenRepository;
     private final MahasiswaRepository mahasiswaRepository;
     private final PasswordEncoder passwordEncoder;
     private final SecretKey signingKey;
+    private final long jwtExpirationMs;
 
     public AuthService(
         AkunRepository akunRepository,
         DosenRepository dosenRepository,
-        MahasiswaRepository mahasiswaRepository
+        MahasiswaRepository mahasiswaRepository,
+        @Value("${app.jwt.secret}") String jwtSecret,
+        @Value("${app.jwt.expiration-ms}") long jwtExpirationMs
     ) {
         this.akunRepository = akunRepository;
         this.dosenRepository = dosenRepository;
         this.mahasiswaRepository = mahasiswaRepository;
         this.passwordEncoder = new BCryptPasswordEncoder();
-        this.signingKey = Keys.hmacShaKeyFor(JWT_SECRET.getBytes(StandardCharsets.UTF_8));
+        this.signingKey = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+        this.jwtExpirationMs = jwtExpirationMs;
     }
 
     public LoginResponseDTO authenticate(LoginRequestDTO request) {
@@ -190,7 +192,7 @@ public class AuthService {
 
     private String generateToken(String id, String nidn, String nama, String email, String role) {
         Date now = new Date();
-        Date expiry = new Date(now.getTime() + JWT_EXPIRATION_MS);
+        Date expiry = new Date(now.getTime() + jwtExpirationMs);
         return Jwts.builder()
             .subject(email)
             .claim("role", role)

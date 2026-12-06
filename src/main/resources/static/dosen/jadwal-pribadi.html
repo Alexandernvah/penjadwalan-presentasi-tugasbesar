@@ -10,7 +10,6 @@
 </head>
 <body data-required-role="DOSEN">
   <div class="dosen-layout">
-    <!-- Sidebar Navigation -->
     <aside class="dosen-sidebar" aria-label="Sidebar Navigasi Dosen">
       <div class="dosen-sidebar-header">
         <div class="dosen-brand-badge">
@@ -90,9 +89,7 @@
       </nav>
     </aside>
 
-    <!-- Main Container -->
     <div class="dosen-main-container dosen-main">
-      <!-- Top Bar -->
       <header class="dosen-topbar">
         <div class="dosen-topbar-spacer"></div>
 
@@ -125,22 +122,11 @@
         </div>
       </header>
 
-      <!-- Main Content -->
       <main class="dosen-content jp-main">
-        <!-- Page Header with Segmented Filter -->
         <section class="jp-page-header" aria-labelledby="heading-jadwal-pribadi">
           <div class="jp-page-header-text">
             <div class="jp-title-row">
               <h1 id="heading-jadwal-pribadi" class="dosen-welcome-title">Jadwal Pribadi</h1>
-              <span class="jp-semester-badge">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                  <line x1="16" y1="2" x2="16" y2="6"></line>
-                  <line x1="8" y1="2" x2="8" y2="6"></line>
-                  <line x1="3" y1="10" x2="21" y2="10"></line>
-                </svg>
-                <span id="jpSemesterLabel">Memuat semester...</span>
-              </span>
             </div>
           </div>
 
@@ -160,7 +146,6 @@
           </div>
         </section>
 
-        <!-- 3-Card Summary Strip -->
         <section class="jp-summary-grid" aria-label="Ringkasan Jadwal Dosen">
           <article class="jp-summary-card">
             <div class="jp-summary-icon jp-icon-blue" aria-hidden="true">
@@ -205,7 +190,6 @@
           </article>
         </section>
 
-        <!-- Error Banner -->
         <div id="jp-error-banner" class="dosen-feedback-banner banner-danger hidden" role="alert">
           <div class="dosen-feedback-banner-content">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -217,7 +201,6 @@
           </div>
         </div>
 
-        <!-- Section 1: Jadwal Rutin -->
         <section id="section-rutin" class="jp-section" aria-labelledby="title-rutin">
           <div class="jp-section-header">
             <div class="jp-section-heading">
@@ -236,7 +219,6 @@
           </div>
         </section>
 
-        <!-- Section 2: Jadwal Ujian -->
         <section id="section-ujian" class="jp-section" aria-labelledby="title-ujian">
           <div class="jp-section-header">
             <div class="jp-section-heading">
@@ -256,7 +238,6 @@
           </div>
         </section>
 
-        <!-- Section 3: Jadwal Presentasi -->
         <section id="section-presentasi" class="jp-section" aria-labelledby="title-presentasi">
           <div class="jp-section-header">
             <div class="jp-section-heading">
@@ -281,7 +262,6 @@
     </div>
   </div>
 
-  <!-- MODAL 1: DAFTAR MAHASISWA KELAS -->
   <div id="modal-daftar-mahasiswa" class="modal-overlay jp-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-mahasiswa-title">
     <div class="modal-dialog jp-modal-dialog jp-modal-mahasiswa">
       <div class="jp-modal-header">
@@ -349,7 +329,6 @@
     </div>
   </div>
 
-  <!-- MODAL 2: DETAIL PRESENTASI -->
   <div id="modal-detail-presentasi" class="modal-overlay jp-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="detail-kelompok">
     <div class="modal-dialog jp-modal-dialog jp-modal-presentasi">
       <div class="jp-pres-header">

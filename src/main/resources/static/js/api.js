@@ -1,12 +1,5 @@
-/**
- * Centralized API & Authentication Client
- * Tubes Scheduler System
- */
 const API = (() => {
-  const BASE_URL = '/api/v1';
-
   const getToken = () => localStorage.getItem('jwt_token');
-  const getRole = () => localStorage.getItem('user_role');
 
   const setAuth = (token, role, userDetails = {}) => {
     if (token !== undefined && token !== null) {
@@ -61,10 +54,8 @@ const API = (() => {
       headers
     };
 
-    const url = endpoint.startsWith('/api/') ? endpoint : `${BASE_URL}${endpoint}`;
-
     try {
-      const response = await fetch(url, config);
+      const response = await fetch(endpoint, config);
 
       if (response.status === 401 || response.status === 403) {
         clearAuth();
@@ -96,7 +87,6 @@ const API = (() => {
 
   return {
     getToken,
-    getRole,
     setAuth,
     clearAuth,
     logout,
@@ -104,10 +94,6 @@ const API = (() => {
     post: (url, body) => request(url, {
       method: 'POST',
       body: body instanceof FormData ? body : JSON.stringify(body)
-    }),
-    put: (url, body) => request(url, {
-      method: 'PUT',
-      body: JSON.stringify(body)
     }),
     delete: (url) => request(url, { method: 'DELETE' })
   };

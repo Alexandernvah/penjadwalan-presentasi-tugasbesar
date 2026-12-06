@@ -2,10 +2,6 @@ package com.unpar.scheduler.service;
 
 import org.springframework.http.HttpStatus;
 
-/**
- * Kesalahan bisnis pada portal dosen (identitas tidak dikenali, kelas atau kelompok tidak ditemukan,
- * data wajib belum diisi). Diterjemahkan menjadi JSON {"message": ...} oleh DosenExceptionHandler.
- */
 public class DosenException extends RuntimeException {
 
     private final HttpStatus status;

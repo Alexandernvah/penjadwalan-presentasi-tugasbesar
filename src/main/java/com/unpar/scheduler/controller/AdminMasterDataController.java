@@ -9,9 +9,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Tampilan data master perkuliahan yang telah diimport (Admin).
- */
 @RestController
 @RequestMapping("/api/admin/master-data")
 public class AdminMasterDataController {

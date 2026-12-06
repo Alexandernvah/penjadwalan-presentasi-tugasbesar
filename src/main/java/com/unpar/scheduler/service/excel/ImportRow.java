@@ -65,8 +65,6 @@ public final class ImportRow {
         return nomorBaris;
     }
 
-    // ------------------------------------------------------------------ teks
-
     public String teksWajib(String kolom, int maks, ImportErrors e) {
         String v = ambilTeks(kolom, e);
         if (v == null) {
@@ -195,8 +193,6 @@ public final class ImportRow {
         return null;
     }
 
-    // ------------------------------------------------------------ bilangan
-
     public Integer angka(String kolom, int min, int maks, ImportErrors e) {
         String v = ambilTeks(kolom, e);
         if (v == null) {
@@ -244,13 +240,10 @@ public final class ImportRow {
                 return (short) n;
             }
         } catch (NumberFormatException ignored) {
-            // jatuh ke pesan kesalahan di bawah
         }
         e.add(nomorBaris, kolom, "Kolom " + kolom + " harus 1 (Senin) sampai 7 (Minggu); nilai: '" + v + "'.");
         return null;
     }
-
-    // ----------------------------------------------------------- tanggal/jam
 
     public LocalDate tanggal(String kolom, ImportErrors e) {
         Object v = nilai.get(kolom);
@@ -266,7 +259,6 @@ public final class ImportRow {
             try {
                 return LocalDate.parse(teks, f);
             } catch (DateTimeParseException ignored) {
-                // coba format berikutnya
             }
         }
         e.add(nomorBaris, kolom, "Tanggal '" + teks + "' tidak valid. Gunakan format yyyy-MM-dd atau dd/MM/yyyy.");
@@ -291,8 +283,6 @@ public final class ImportRow {
             return null;
         }
     }
-
-    // -------------------------------------------------------------- internal
 
     /** Apakah seluruh sel pada baris ini kosong. */
     public boolean kosong() {

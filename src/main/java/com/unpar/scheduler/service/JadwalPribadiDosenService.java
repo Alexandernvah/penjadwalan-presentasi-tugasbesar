@@ -123,10 +123,6 @@ public class JadwalPribadiDosenService {
             .filter(code -> !code.isEmpty());
     }
 
-    // ---------------------------------------------------------------------
-    // Jadwal rutin
-    // ---------------------------------------------------------------------
-
     private List<JadwalRutinItemDTO> buildJadwalRutin(String nidn, List<Kelas> classes, List<Integer> kelasIds) {
         Map<Integer, List<MahasiswaSederhanaDTO>> studentsByKelas = loadStudentsByKelas(kelasIds);
 
@@ -225,10 +221,6 @@ public class JadwalPribadiDosenService {
         return kelas.getMataKuliahBuka().getMatakuliah().getIdMatkul();
     }
 
-    // ---------------------------------------------------------------------
-    // Jadwal ujian
-    // ---------------------------------------------------------------------
-
     private List<JadwalUjianItemDTO> buildJadwalUjian(String nidn, String semester) {
         List<JadwalUjianItemDTO> result = new ArrayList<>();
         for (PengawasUjian pengawas : pengawasUjianRepository.findByDosenAndSemesterWithDetails(nidn, semester)) {
@@ -254,10 +246,6 @@ public class JadwalPribadiDosenService {
         );
         return result;
     }
-
-    // ---------------------------------------------------------------------
-    // Jadwal presentasi
-    // ---------------------------------------------------------------------
 
     private List<JadwalPresentasiItemDTO> buildJadwalPresentasi(List<Integer> kelasIds) {
         List<Presentasi> presentasiList = presentasiRepository.findByKelasIdsWithDetails(kelasIds);
@@ -312,10 +300,6 @@ public class JadwalPribadiDosenService {
                 .thenComparing(JadwalPresentasiItemDTO::waktuMulai)
         );
     }
-
-    // ---------------------------------------------------------------------
-    // Util
-    // ---------------------------------------------------------------------
 
     private static String formatTime(LocalTime time) {
         return time != null ? time.format(TIME_FMT) : "";

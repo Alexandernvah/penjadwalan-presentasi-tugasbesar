@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
   servlet:
     context-path: /
 
@@ -21,3 +21,8 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:unpar-tubes-scheduler-jwt-secret-key-2026-informatika-secure}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}

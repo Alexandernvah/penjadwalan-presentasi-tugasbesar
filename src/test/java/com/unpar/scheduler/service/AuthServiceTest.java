@@ -56,7 +56,10 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(akunRepository, dosenRepository, mahasiswaRepository);
+        authService = new AuthService(
+            akunRepository, dosenRepository, mahasiswaRepository,
+            "test-only-jwt-secret-key-at-least-32-bytes-long", 3_600_000L
+        );
         authController = new AuthController(authService);
         SecurityContextHolder.clearContext();
 

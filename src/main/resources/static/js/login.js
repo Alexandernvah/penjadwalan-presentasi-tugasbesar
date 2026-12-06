@@ -1,4 +1,3 @@
-// login.js - Portal authentication handler for Dosen, Admin, and Mahasiswa login pages
 (function () {
   'use strict';
 

@@ -13,9 +13,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Import Data Dosen: tabel {@code dosen} + akun ber-role DOSEN.
- */
 @Component
 public class DosenImportHandler extends AbstractAccountImportHandler {
 

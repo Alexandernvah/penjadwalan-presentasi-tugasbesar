@@ -54,7 +54,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                     "/",
-                    "/index.html",
+                    "/login.html",
                     "/dosen/index.html",
                     "/admin/index.html",
                     "/mahasiswa/index.html",
@@ -134,7 +134,7 @@ public class SecurityConfig {
             } else if (uri.startsWith("/mahasiswa/") || "/mahasiswa".equals(uri)) {
                 response.sendRedirect(request.getContextPath() + "/mahasiswa/index.html");
             } else {
-                response.sendRedirect(request.getContextPath() + "/index.html");
+                response.sendRedirect(request.getContextPath() + "/login.html");
             }
         };
     }
@@ -171,7 +171,7 @@ public class SecurityConfig {
                 }
             }
         }
-        return "/index.html";
+        return "/login.html";
     }
 
     private static boolean isProtectedPortalPath(String uri) {

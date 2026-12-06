@@ -1,4 +1,3 @@
-// mahasiswa-lihat-jadwal.js - Lihat Jadwal Presentasi: schedule cards grid and slide-over detail drawer
 (function () {
   'use strict';
 
@@ -16,18 +15,12 @@
 
   let drawerOpener = null;
 
-  // ---------------------------------------------------------------------
-  // Status pill mapping
-  // ---------------------------------------------------------------------
   function pillClassForStatus(statusKode) {
     if (statusKode === 'HARI_INI') return 'mhs-jadwal-pill mhs-jadwal-pill-today';
     if (statusKode === 'AKAN_DATANG') return 'mhs-jadwal-pill mhs-jadwal-pill-upcoming';
     return 'mhs-jadwal-pill mhs-jadwal-pill-done';
   }
 
-  // ---------------------------------------------------------------------
-  // Empty and loading views
-  // ---------------------------------------------------------------------
   function renderLoading() {
     portal.clear(contentRoot);
     const card = el('section', 'mhs-card');
@@ -54,9 +47,6 @@
     contentRoot.appendChild(card);
   }
 
-  // ---------------------------------------------------------------------
-  // Schedule cards
-  // ---------------------------------------------------------------------
   function buildMetaRow(iconName, text, isMuted) {
     const row = el('li', 'mhs-jadwal-meta-row');
     row.append(
@@ -117,9 +107,6 @@
     contentRoot.appendChild(grid);
   }
 
-  // ---------------------------------------------------------------------
-  // Slide-over detail drawer
-  // ---------------------------------------------------------------------
   function appendDrawerField(label, value, isMuted) {
     const wrapper = el('div', 'mhs-drawer-field');
     const dt = el('dt', null, label);
@@ -190,9 +177,6 @@
     }
   }
 
-  // ---------------------------------------------------------------------
-  // Data loading
-  // ---------------------------------------------------------------------
   async function load() {
     portal.clearBanner(banner);
     renderLoading();
@@ -203,7 +187,6 @@
       renderSchedulePage(data);
     } catch (err) {
       portal.clear(contentRoot);
-      portal.showSemester('Semester tidak tersedia');
       portal.showBanner(banner, 'danger', portal.errorMessage(err), { label: 'Muat Ulang', onClick: load });
     }
   }

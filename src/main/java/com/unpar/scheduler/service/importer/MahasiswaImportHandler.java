@@ -13,9 +13,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Import Data Mahasiswa: tabel {@code mahasiswa} + akun ber-role MAHASISWA.
- */
 @Component
 public class MahasiswaImportHandler extends AbstractAccountImportHandler {
 

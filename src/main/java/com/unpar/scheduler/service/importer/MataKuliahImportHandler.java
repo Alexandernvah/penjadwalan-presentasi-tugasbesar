@@ -15,9 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * Import Mata Kuliah: tabel {@code mata_kuliah}, kunci alami = idMatkul.
- */
 @Component
 public class MataKuliahImportHandler implements ImportHandler {
 

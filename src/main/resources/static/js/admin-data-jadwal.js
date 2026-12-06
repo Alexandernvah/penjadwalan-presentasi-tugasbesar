@@ -1,4 +1,3 @@
-// admin-data-jadwal.js - Excel import and tables for Mata Kuliah, Mata Kuliah Buka, Kelas, Jadwal Kuliah, and Jadwal Ujian.
 // Mata Kuliah Buka dan Kelas memakai SATU berkas Excel (satu baris per kelas) tetapi ditampilkan sebagai dua tabel terpisah.
 (function () {
   'use strict';

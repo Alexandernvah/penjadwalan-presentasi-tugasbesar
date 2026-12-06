@@ -12,9 +12,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Pengelolaan akun pengguna oleh Admin: daftar akun dan aktivasi/nonaktivasi (TC-AD.13).
- */
 @RestController
 @RequestMapping("/api/admin/akun")
 public class AdminAkunController {

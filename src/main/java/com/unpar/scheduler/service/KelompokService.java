@@ -18,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 @Service
 @Transactional
@@ -195,13 +194,10 @@ public class KelompokService {
         Kelompok target = kelompokRepository.findById(idKelompok)
                 .orElseThrow(() -> new IllegalArgumentException("Kelompok tidak ditemukan dengan ID: " + idKelompok));
 
-        // 1. Hapus presentasi terkait (jika ada)
         presentasiRepository.deleteByKelompokId(idKelompok);
 
-        // 2. Hapus relasi anggota terlebih dahulu
         anggotaKelompokRepository.deleteByKelompok_IdKelompok(idKelompok);
 
-        // 3. Hapus entitas kelompok
         kelompokRepository.delete(target);
     }
 }

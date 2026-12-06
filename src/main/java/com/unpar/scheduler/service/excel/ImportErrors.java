@@ -26,14 +26,6 @@ public final class ImportErrors {
         }
     }
 
-    public boolean hasErrors() {
-        return total > 0;
-    }
-
-    public int total() {
-        return total;
-    }
-
     /** Melempar {@link ImportException} (transaksi di-rollback) bila ada kesalahan. */
     public void throwIfAny() {
         if (total > 0) {

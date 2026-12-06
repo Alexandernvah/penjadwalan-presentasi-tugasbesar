@@ -1,4 +1,3 @@
-// mahasiswa-dashboard.js - Dashboard Mahasiswa: course input status and nearest presentation
 (function () {
   'use strict';
 
@@ -138,7 +137,6 @@
       render(dashboard);
     } catch (err) {
       portal.clear(root);
-      portal.showSemester('Semester tidak tersedia');
       portal.showBanner(banner, 'danger', portal.errorMessage(err), { label: 'Muat Ulang', onClick: load });
     }
   }

@@ -190,7 +190,6 @@ public class PenjadwalanService {
             return Collections.emptyList();
         }
 
-        // Batch fetch all members and presentations for this class (zero N+1 queries)
         List<AnggotaKelompok> allAnggota = anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(idKelas);
         Map<Integer, List<AnggotaItemDTO>> rawAnggotaByKelompok = new HashMap<>();
         for (AnggotaKelompok ak : allAnggota) {
@@ -367,7 +366,6 @@ public class PenjadwalanService {
             ? selectedKelompok.getNoKelompok().intValue()
             : 0;
 
-        // Batch load all weekly schedule data (Dosen, Mahasiswa, Kelas, Presentasi) in fixed queries
         WeeklyBatchContext weeklyCtx = loadWeeklyBatchContext(
             targetKelas, kelas, activeKelompokId, monday, friday, dosenId
         );
@@ -391,7 +389,6 @@ public class PenjadwalanService {
         String namaSingkat = abbreviateCourseName(namaMatkul);
         String ruanganDefault = resolveDefaultRuanganKelas(weeklyCtx.kuliahKelasIni());
 
-        // Evaluate Senin - Jumat x 11 jam (07:00 - 18:00)
         RawCell[][] grid = new RawCell[GRID_JUMLAH_JAM_MINGGUAN][GRID_JUMLAH_HARI];
         for (int dIdx = 0; dIdx < GRID_JUMLAH_HARI; dIdx++) {
             HariMingguanDTO hariDto = hariList.get(dIdx);
@@ -470,7 +467,6 @@ public class PenjadwalanService {
             }
         }
 
-        // Batch queries for Lecturer
         List<Kuliah> kuliahDosenAllDays = dosenIds.isEmpty()
             ? Collections.emptyList()
             : kuliahRepository.findByDosenIdsWithDetails(dosenIds);
@@ -479,7 +475,6 @@ public class PenjadwalanService {
             : pengawasUjianRepository.findByTanggalBetweenAndDosenIdsWithDetails(monday, friday, dosenIds);
         List<Presentasi> presentasiWeekAll = presentasiRepository.findByTanggalBetweenWithDetails(monday, friday);
 
-        // Batch queries for Students in the selected group
         List<AnggotaKelompok> anggotaKelas = anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(idKelas);
         Set<String> groupNpms = new LinkedHashSet<>();
         for (AnggotaKelompok ak : anggotaKelas) {
@@ -581,7 +576,6 @@ public class PenjadwalanService {
             }
         }
 
-        // 1. Check Existing Presentations (TERJADWAL / TERSEDIA_SEBAGIAN / BENTROK_DOSEN)
         List<String> bookedIntervals = new ArrayList<>();
         Presentasi ownPresentation = null;
         List<Presentasi> otherPresentations = new ArrayList<>();
@@ -637,7 +631,6 @@ public class PenjadwalanService {
             return buildAggregatedPresentationConflictCell(occupiedItems, bookedIntervals);
         }
 
-        // 2. Check Lecturer Teaching / Exam Conflict (BENTROK_DOSEN)
         if ("REGULER".equals(mode)) {
             for (Kuliah kul : ctx.kuliahDosenAllDays()) {
                 if (kul.getHari() != null && kul.getHari() == hariKe
@@ -660,7 +653,6 @@ public class PenjadwalanService {
             }
         }
 
-        // 3. Check Student Conflict (BENTROK_MAHASISWA)
         if ("REGULER".equals(mode)) {
             for (Kuliah kul : ctx.kuliahMahasiswaAllDays()) {
                 if (kul.getHari() != null && kul.getHari() == hariKe
@@ -709,7 +701,6 @@ public class PenjadwalanService {
             }
         }
 
-        // Check if students have another presentation at the same time
         for (Presentasi p : ctx.presentasiWeekAll()) {
             if (p.getKelompok() == null || !date.equals(p.getTanggal())) {
                 continue;
@@ -744,7 +735,6 @@ public class PenjadwalanService {
             }
         }
 
-        // 4. Check Class Priority Schedule (PRIORITAS_KELAS)
         if ("REGULER".equals(mode)) {
             for (Kuliah kul : ctx.kuliahKelasIni()) {
                 if (kul.getHari() != null && kul.getHari() == hariKe
@@ -779,7 +769,6 @@ public class PenjadwalanService {
             }
         }
 
-        // 5. Default: KOSONG
         return new RawCell("KOSONG", "Kosong", "", "", "", null, bookedIntervals);
     }
 
@@ -1660,7 +1649,6 @@ public class PenjadwalanService {
         List<KonflikDetailDTO> conflicts = new ArrayList<>();
         Set<String> dedupKeys = new LinkedHashSet<>();
 
-        // DIMENSI 4: Kelompok
         if (checkKelompokAlreadyScheduled && idKelompok != null) {
             Presentasi existing = context.presentasiByKelompokId().get(idKelompok);
             if (existing != null) {
@@ -1915,8 +1903,8 @@ public class PenjadwalanService {
         String topik = (kel.getTopik() != null && !kel.getTopik().isBlank())
             ? kel.getTopik().trim()
             : ("Kelompok " + nomor);
-        int durasi = computeDurationMinutes(p.getJamMulai(), p.getJamSelesai(), 30);
-        String kodeKelas = kel.getKelas() != null ? kel.getKelas().getKodeKelas() : "B";
+        int durasi = computeDurationMinutes(p.getJamMulai(), p.getJamSelesai(), DURASI_DEFAULT_MENIT);
+        String kodeKelas = kel.getKelas() != null ? kel.getKelas().getKodeKelas() : null;
         String namaMatkul = (kel.getKelas() != null
             && kel.getKelas().getMataKuliahBuka() != null
             && kel.getKelas().getMataKuliahBuka().getMatakuliah() != null)
@@ -1946,7 +1934,7 @@ public class PenjadwalanService {
         if (kel != null && kel.getDurasiPresentasi() != null && kel.getDurasiPresentasi() > 0) {
             return kel.getDurasiPresentasi().intValue();
         }
-        return 30;
+        return DURASI_DEFAULT_MENIT;
     }
 
     private Kelompok findKelompokById(List<Kelompok> list, Integer idKelompok) {
@@ -2094,24 +2082,6 @@ public class PenjadwalanService {
         Integer idPresentasiTerjadwal,
         List<String> intervalTerpakai
     ) {
-        public RawCell(
-            String status,
-            String badgeText,
-            String deskripsi,
-            String daftarMahasiswaBentrok,
-            String namaAgendaBentrok,
-            Integer idPresentasiTerjadwal
-        ) {
-            this(
-                status,
-                badgeText,
-                deskripsi,
-                daftarMahasiswaBentrok,
-                namaAgendaBentrok,
-                idPresentasiTerjadwal,
-                Collections.emptyList()
-            );
-        }
     }
 
     private record WeeklyBatchContext(

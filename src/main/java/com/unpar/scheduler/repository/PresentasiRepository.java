@@ -10,12 +10,9 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 
 @Repository
 public interface PresentasiRepository extends JpaRepository<Presentasi, Integer> {
-
-    Optional<Presentasi> findByKelompok_IdKelompok(Integer idKelompok);
 
     boolean existsByKelompok_IdKelompok(Integer idKelompok);
 

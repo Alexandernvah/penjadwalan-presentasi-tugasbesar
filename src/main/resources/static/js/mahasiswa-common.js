@@ -1,4 +1,3 @@
-// mahasiswa-common.js - sidebar, top bar, profile menu and helpers shared by every Mahasiswa page.
 // Shell markup reuses the .dosen-* classes so the Mahasiswa portal matches the Dosen portal.
 (function () {
   'use strict';
@@ -35,9 +34,6 @@
     { key: 'lihat-jadwal', href: 'lihat-jadwal.html', label: 'Lihat Jadwal', icon: 'calendar' }
   ];
 
-  // ---------------------------------------------------------------------
-  // DOM helpers (all dynamic text goes through textContent)
-  // ---------------------------------------------------------------------
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -55,9 +51,6 @@
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  // ---------------------------------------------------------------------
-  // Formatting
-  // ---------------------------------------------------------------------
   // "2026-10-15" -> "Kamis, 15 Oktober 2026"
   function formatTanggalPanjang(isoDate) {
     const parts = String(isoDate || '').split('-').map(Number);
@@ -76,9 +69,6 @@
     return (err && err.message) || 'Terjadi kesalahan. Silakan coba lagi.';
   }
 
-  // ---------------------------------------------------------------------
-  // Feedback banner: type is "danger", "success", "info" or "warning"
-  // ---------------------------------------------------------------------
   function clearBanner(container) {
     clear(container);
   }
@@ -104,9 +94,6 @@
     container.appendChild(banner);
   }
 
-  // ---------------------------------------------------------------------
-  // Shell: skip link, sidebar, top bar with profile menu
-  // ---------------------------------------------------------------------
   function buildBrand() {
     const header = el('div', 'dosen-sidebar-header');
     const badge = el('div', 'dosen-brand-badge');
@@ -230,14 +217,6 @@
     document.body.prepend(skipLink);
   }
 
-  // Shows the active academic semester label in the page header badge.
-  function showSemester(label) {
-    const semesterNode = document.getElementById('mhs-semester-label');
-    if (semesterNode) {
-      semesterNode.textContent = label || 'Semester Belum Tersedia';
-    }
-  }
-
   // Shows the authenticated student in the top bar and profile menu.
   function showIdentity(identity) {
     if (!identity) return;
@@ -247,9 +226,6 @@
     }
     if (identity.npm) {
       document.getElementById('dropdown-user-detail').textContent = 'NPM ' + identity.npm;
-    }
-    if (identity.semesterAkademikLabel) {
-      showSemester(identity.semesterAkademikLabel);
     }
   }
 
@@ -279,7 +255,6 @@
     errorMessage: errorMessage,
     showBanner: showBanner,
     clearBanner: clearBanner,
-    showSemester: showSemester,
     showIdentity: showIdentity
   };
 })();

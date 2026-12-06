@@ -127,15 +127,6 @@
           <div class="jp-page-header-text">
             <div class="jp-title-row">
               <h1 id="heading-jadwal-mengawas" class="dosen-welcome-title">Jadwal Mengawas Ujian</h1>
-              <span class="jp-semester-badge jm-semester-badge">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                  <line x1="16" y1="2" x2="16" y2="6"></line>
-                  <line x1="8" y1="2" x2="8" y2="6"></line>
-                  <line x1="3" y1="10" x2="21" y2="10"></line>
-                </svg>
-                <span id="jmSemesterLabel">Memuat semester...</span>
-              </span>
             </div>
             <p class="dosen-welcome-subtitle">
               Pilih jadwal pengawasan ujian semester berjalan, tinjau potensi bentrok jadwal, atau lakukan pindah dan tukar jadwal mengawas.
@@ -255,7 +246,7 @@
                 <span id="pill-count-mine" class="jp-segmented-count">(0)</span>
               </button>
               <button type="button" class="jp-segmented-btn" data-filter="NEED_PROCTOR" aria-pressed="false">
-                <span>Butuh Pengawas (0)</span>
+                <span>Butuh Pengawas</span>
                 <span id="pill-count-need" class="jp-segmented-count">(0)</span>
               </button>
             </div>
@@ -278,7 +269,6 @@
     </div>
   </div>
 
-  <!-- MODAL 1: PINDAH / TUKAR JADWAL MENGAWAS -->
   <div id="modal-pindah-mengawas" class="modal-overlay jm-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-pindah-title">
     <div class="modal-dialog jm-modal-dialog jm-modal-pindah">
       <div class="jm-modal-header">
@@ -308,8 +298,8 @@
         <div class="jm-modal-body">
           <div class="jm-source-box">
             <span class="jm-source-box-label">JADWAL ASAL YANG DILEPAS</span>
-            <div id="pindah-source-eyebrow" class="jm-eyebrow">IF2110 &middot; Kelas A &middot; UTS</div>
-            <div id="pindah-source-title" class="jm-source-box-title">Algoritma dan Struktur Data</div>
+            <div id="pindah-source-eyebrow" class="jm-eyebrow"></div>
+            <div id="pindah-source-title" class="jm-source-box-title"></div>
             <div id="pindah-source-meta" class="jm-source-box-meta"></div>
           </div>
 
@@ -395,7 +385,6 @@
             </div>
           </div>
 
-          <!-- Dynamic Transfer Impact Summary -->
           <div id="jm-transfer-summary" class="jm-impact-card" aria-live="polite">
             <div class="jm-impact-header">
               <svg class="jm-impact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -410,7 +399,6 @@
             </div>
           </div>
 
-          <!-- Dynamic Inline Conflict Notice -->
           <div id="jm-modal-conflict-callout" class="jm-modal-conflict-callout is-hidden" role="status" aria-live="polite">
             <svg class="jm-modal-conflict-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
@@ -445,7 +433,6 @@
     </div>
   </div>
 
-  <!-- MODAL 2: PERINGATAN BENTROK JADWAL (UC-05 Alternative Flow A1 & A2) -->
   <div id="modal-peringatan-bentrok-mengawas" class="modal-overlay jm-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-bentrok-mengawas-title">
     <div class="modal-dialog jm-modal-dialog jm-modal-bentrok">
       <div class="jm-modal-header">
@@ -493,7 +480,6 @@
     </div>
   </div>
 
-  <!-- MODAL 3: KONFIRMASI BATALKAN MENGAWAS -->
   <div id="modal-batalkan-mengawas" class="modal-overlay jm-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="batal-mengawas-title">
     <div class="modal-dialog jm-modal-dialog jm-modal-batalkan">
       <div class="jm-modal-header">
@@ -540,7 +526,7 @@
   </div>
 
   <script src="../js/api.js"></script>
-  <script src="../js/auth-guard.js" data-required-role="DOSEN"></script>
+  <script src="../js/auth-guard.js"></script>
   <script src="../js/dosen-jadwal-mengawas.js"></script>
 </body>
 </html>

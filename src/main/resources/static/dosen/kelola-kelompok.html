@@ -10,7 +10,6 @@
 </head>
 <body data-required-role="DOSEN">
   <div class="dosen-layout">
-    <!-- Sidebar Navigation -->
     <aside class="dosen-sidebar" aria-label="Sidebar Navigasi Dosen">
       <div class="dosen-sidebar-header">
         <div class="dosen-brand-badge">
@@ -91,9 +90,7 @@
     </aside>
 
 
-    <!-- Main Container -->
     <div class="dosen-main-container">
-      <!-- Top Bar -->
       <header class="dosen-topbar">
         <div class="dosen-topbar-spacer"></div>
 
@@ -126,9 +123,7 @@
         </div>
       </header>
 
-      <!-- Main Content -->
       <main class="dosen-content">
-        <!-- Page Header -->
         <section class="dosen-welcome-section" aria-labelledby="heading-kelola-kelompok">
           <h1 id="heading-kelola-kelompok" class="dosen-welcome-title">Kelola Kelompok Tugas Besar</h1>
           <p class="dosen-welcome-subtitle">
@@ -136,15 +131,12 @@
           </p>
         </section>
 
-        <!-- Course Filter Card -->
         <section class="dosen-filter-card" aria-labelledby="label-select-kelas">
           <label id="label-select-kelas" for="select-kelas" class="dosen-filter-label">Pilih Mata Kuliah yang Diajar</label>
           <select id="select-kelas" class="dosen-select-field">
-            <!-- Dynamically populated or fallback options -->
           </select>
         </section>
 
-        <!-- Group Section Bar -->
         <div class="dosen-section-bar">
           <h2 class="dosen-section-bar-title">Daftar Kelompok</h2>
           <button type="button" id="btn-open-modal-tambah" class="dosen-btn-primary">
@@ -156,7 +148,6 @@
           </button>
         </div>
 
-        <!-- Group Cards Grid -->
         <section id="container-kelompok" class="dosen-kelompok-grid" aria-label="Daftar Kartu Kelompok">
           <div class="dosen-course-empty">Memuat daftar kelompok...</div>
         </section>
@@ -164,7 +155,6 @@
     </div>
   </div>
 
-  <!-- Minimalist Modal Dialog: Batch Group Generator -->
   <div id="modal-tambah-kelompok" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-kelompok-title">
     <div class="modal-dialog">
       <div class="modal-header">
@@ -232,7 +222,6 @@
     </div>
   </div>
 
-  <!-- Minimalist Modal Dialog: Edit Kelompok -->
   <div id="modal-edit-kelompok" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-edit-title">
     <div class="modal-dialog">
       <div class="modal-header">
@@ -285,7 +274,6 @@
     </div>
   </div>
 
-  <!-- Minimalist Modal Dialog: Konfirmasi Hapus Kelompok -->
   <div id="modal-konfirmasi-hapus" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
     <div class="modal-card modal-delete-card">
       <div class="modal-delete-icon-wrapper">
@@ -299,7 +287,7 @@
       <div class="modal-delete-content">
         <h3 id="delete-modal-title" class="modal-delete-title">Hapus Kelompok</h3>
         <p id="delete-modal-desc" class="modal-delete-desc">
-          Apakah Anda yakin ingin menghapus <strong id="delete-group-name">Kelompok 1</strong>?
+          Apakah Anda yakin ingin menghapus <strong id="delete-group-name"></strong>?
         </p>
         <p class="modal-delete-subdesc">
           Data kelompok akan dihapus permanen dan seluruh anggota terdaftar akan dilepas.

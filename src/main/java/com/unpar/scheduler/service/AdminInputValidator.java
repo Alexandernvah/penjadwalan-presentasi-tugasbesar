@@ -11,9 +11,6 @@ import java.time.format.ResolverStyle;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/**
- * Validasi dan normalisasi masukan bersama untuk operasi CRUD Admin.
- */
 final class AdminInputValidator {
 
     static final DateTimeFormatter FORMAT_JAM_OUTPUT = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);

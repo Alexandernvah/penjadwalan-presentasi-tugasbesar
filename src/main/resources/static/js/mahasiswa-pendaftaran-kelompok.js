@@ -1,4 +1,3 @@
-// mahasiswa-pendaftaran-kelompok.js - Pendaftaran Kelompok Tugas Besar: select course, view groups, join/leave
 (function () {
   'use strict';
 
@@ -29,9 +28,6 @@
   let isSubmitting = false;
   let opener = null;
 
-  // ---------------------------------------------------------------------
-  // Empty and loading states
-  // ---------------------------------------------------------------------
   function renderEmptyPanel(iconName, message, ctaLabel, ctaHref) {
     portal.clear(contentRoot);
     const card = el('section', 'mhs-card mhs-empty-panel');
@@ -53,9 +49,6 @@
     contentRoot.appendChild(card);
   }
 
-  // ---------------------------------------------------------------------
-  // Group card rendering
-  // ---------------------------------------------------------------------
   function badgeClassForGroup(group) {
     if (group.isAnggotaSaya) return 'mhs-group-badge-mine';
     if (group.isPenuh) return 'mhs-group-badge-full';
@@ -182,9 +175,6 @@
     contentRoot.appendChild(grid);
   }
 
-  // ---------------------------------------------------------------------
-  // Confirmation modal (shared by gabung and keluar)
-  // ---------------------------------------------------------------------
   function addSummaryRow(label, value) {
     modalSummary.append(el('dt', null, label), el('dd', null, value));
   }
@@ -293,9 +283,6 @@
     }
   }
 
-  // ---------------------------------------------------------------------
-  // Data loading & course persistence
-  // ---------------------------------------------------------------------
   function saveSelectedClass(idKelas) {
     try {
       sessionStorage.setItem(STORAGE_KEY_KELAS, String(idKelas));

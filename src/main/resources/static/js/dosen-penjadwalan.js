@@ -1,4 +1,3 @@
-// dosen-penjadwalan.js - 5-Screen Presentation Scheduling & Weekly Combined Matrix Controller
 (function () {
   'use strict';
 
@@ -284,10 +283,6 @@
     return subSlots;
   }
 
-  // =========================================================================
-  // Screen 1: Load Classes, Groups & Render Centered Group Information Card
-  // =========================================================================
-
   async function initializePage() {
     const saved = getSavedSelection();
     await loadKelasList(saved.kelasId);
@@ -499,10 +494,6 @@
       openModalBatal(group.idPresentasi, group.noKelompok || group.nomorKelompok || '-');
     });
   }
-
-  // =========================================================================
-  // Screen 2 (Modal 1): Weekly Combined Schedule Matrix
-  // =========================================================================
 
   function openModalVisualisasi() {
     if (!modalVisualisasi) return;
@@ -852,10 +843,6 @@
     });
   }
 
-  // =========================================================================
-  // Screen 3 (Modal 2A): Safe Slot Confirmation
-  // =========================================================================
-
   function openModalSlotAman(sel) {
     if (!modalKonfirmasiSlot || !sel) return;
     selectedCellContext = sel;
@@ -917,10 +904,6 @@
     });
   }
 
-  // =========================================================================
-  // Screen 4 (Modal 2B): Partial Conflict Warning & Override
-  // =========================================================================
-
   function openModalPeringatanBentrok(sel) {
     if (!modalPeringatanBentrok || !sel) return;
     selectedCellContext = sel;
@@ -979,10 +962,6 @@
       await submitPresentasiSchedule(selectedCellContext.tanggal, jamMulai, jamSelesai, true);
     });
   }
-
-  // =========================================================================
-  // Submit & Cancel Presentation Schedule Calls
-  // =========================================================================
 
   async function submitPresentasiSchedule(tanggal, jamMulai, jamSelesai, forceOverride) {
     const kelas = getSelectedClassObj();

@@ -1,4 +1,3 @@
-// admin-peserta-kelas.js - peserta kelas: pilihan mata kuliah per mahasiswa (dengan reset) dan peserta per kelas.
 (function () {
   'use strict';
 
@@ -7,7 +6,6 @@
 
   const ENDPOINT = '/api/admin/peserta-kelas';
   const PAGE_SIZE = 10;
-  const TERM_NAME = { '1': 'Ganjil', '2': 'Genap', '3': 'Pendek' };
 
   const state = {
     tab: 'mahasiswa',
@@ -36,13 +34,8 @@
     kelasList: document.getElementById('kelas-list')
   };
 
-  // ---------- util ----------
-
   function semesterLabel(kode) {
-    const clean = String(kode || '').trim();
-    const term = TERM_NAME[clean.slice(4, 5)];
-    const year = portal.formatSemesterLabel(clean);
-    return term ? term + ' ' + year : year;
+    return portal.formatSemesterLabel(kode);
   }
 
   function resolveTabFromQuery() {
@@ -80,8 +73,6 @@
     button.classList.toggle('hidden', input.value.length === 0);
   }
 
-  // ---------- semester ----------
-
   async function loadSemesterOptions() {
     const summary = await portal.apiFetch('/api/admin/master-data/ringkasan');
     const aktif = summary.kodeSemesterAktif ? String(summary.kodeSemesterAktif).trim() : '';
@@ -107,8 +98,6 @@
     state.semester = codes.indexOf(aktif) >= 0 ? aktif : codes[0];
     dom.semesterSelect.value = state.semester;
   }
-
-  // ---------- tab Per Mahasiswa ----------
 
   function buildPageNumbers(current, totalPages) {
     if (totalPages <= 5) {
@@ -349,8 +338,6 @@
     loadMahasiswa();
   }
 
-  // ---------- tab Per Kelas ----------
-
   function groupByMatkul(rows) {
     const groups = [];
     const byId = {};
@@ -483,8 +470,6 @@
   function setAllDetails(open) {
     dom.kelasList.querySelectorAll('details').forEach(function (node) { node.open = open; });
   }
-
-  // ---------- tab & pemuatan ----------
 
   function renderNoSemester() {
     dom.mahasiswaSummary.textContent = '';

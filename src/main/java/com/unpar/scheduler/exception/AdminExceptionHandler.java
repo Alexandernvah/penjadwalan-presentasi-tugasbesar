@@ -7,6 +7,7 @@ import com.unpar.scheduler.controller.AdminJadwalController;
 import com.unpar.scheduler.controller.AdminMahasiswaController;
 import com.unpar.scheduler.controller.AdminMasterDataController;
 import com.unpar.scheduler.controller.AdminMataKuliahController;
+import com.unpar.scheduler.controller.AdminPesertaKelasController;
 import com.unpar.scheduler.dto.admin.ApiErrorDTO;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -29,7 +30,8 @@ import java.util.List;
     AdminDosenController.class,
     AdminMahasiswaController.class,
     AdminMataKuliahController.class,
-    AdminJadwalController.class
+    AdminJadwalController.class,
+    AdminPesertaKelasController.class
 })
 public class AdminExceptionHandler {
 

@@ -2,9 +2,6 @@ package com.unpar.scheduler.exception;
 
 import org.springframework.http.HttpStatus;
 
-/**
- * Kesalahan bisnis pada fitur admin (data tidak ditemukan, konflik, permintaan tidak valid).
- */
 public class AdminException extends RuntimeException {
 
     private final HttpStatus status;

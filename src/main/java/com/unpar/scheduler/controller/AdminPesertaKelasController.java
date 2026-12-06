@@ -14,9 +14,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Peserta kelas (Admin): daftar peserta per kelas, pilihan kelas per mahasiswa, dan reset pilihan seorang mahasiswa.
- */
 @RestController
 @RequestMapping("/api/admin/peserta-kelas")
 public class AdminPesertaKelasController {
