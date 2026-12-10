@@ -3,6 +3,7 @@ package com.unpar.scheduler.service;
 import com.unpar.scheduler.config.AuthenticatedUserHelper;
 import com.unpar.scheduler.dto.dashboard.DosenDashboardSummaryDTO;
 import com.unpar.scheduler.dto.dashboard.MataKuliahAjarItemDTO;
+import com.unpar.scheduler.dto.kalender.SemesterOptionDTO;
 import com.unpar.scheduler.dto.kelompok.AnggotaItemDTO;
 import com.unpar.scheduler.dto.penjadwalan.AnggotaPenjadwalanDTO;
 import com.unpar.scheduler.dto.penjadwalan.BarisMatriksMingguanDTO;
@@ -17,12 +18,14 @@ import com.unpar.scheduler.dto.penjadwalan.MatriksPenjadwalanResponseDTO;
 import com.unpar.scheduler.dto.penjadwalan.PresentasiTerjadwalDTO;
 import com.unpar.scheduler.dto.penjadwalan.RuanganOptionDTO;
 import com.unpar.scheduler.dto.penjadwalan.SelMatriksMingguanDTO;
+import com.unpar.scheduler.dto.penjadwalan.SemesterPenjadwalanContextDTO;
 import com.unpar.scheduler.dto.penjadwalan.SimpanPresentasiRequestDTO;
 import com.unpar.scheduler.dto.penjadwalan.SlotMatriksDTO;
 import com.unpar.scheduler.model.entity.AnggotaKelompok;
 import com.unpar.scheduler.model.entity.Kelas;
 import com.unpar.scheduler.model.entity.Kelompok;
 import com.unpar.scheduler.model.entity.Kuliah;
+import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.model.entity.PengawasUjian;
 import com.unpar.scheduler.model.entity.PesertaKelas;
 import com.unpar.scheduler.model.entity.Presentasi;
@@ -31,6 +34,7 @@ import com.unpar.scheduler.repository.AnggotaKelompokRepository;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.KelompokRepository;
 import com.unpar.scheduler.repository.KuliahRepository;
+import com.unpar.scheduler.repository.MataKuliahBukaRepository;
 import com.unpar.scheduler.repository.PengawasUjianRepository;
 import com.unpar.scheduler.repository.PesertaKelasRepository;
 import com.unpar.scheduler.repository.PresentasiRepository;
@@ -38,13 +42,11 @@ import com.unpar.scheduler.repository.UjianRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -80,6 +82,7 @@ public class PenjadwalanService {
     private final UjianRepository ujianRepository;
     private final PengawasUjianRepository pengawasUjianRepository;
     private final PresentasiRepository presentasiRepository;
+    private final MataKuliahBukaRepository mataKuliahBukaRepository;
 
     public PenjadwalanService(
         DosenDashboardService dosenDashboardService,
@@ -90,7 +93,8 @@ public class PenjadwalanService {
         KuliahRepository kuliahRepository,
         UjianRepository ujianRepository,
         PengawasUjianRepository pengawasUjianRepository,
-        PresentasiRepository presentasiRepository
+        PresentasiRepository presentasiRepository,
+        MataKuliahBukaRepository mataKuliahBukaRepository
     ) {
         this.dosenDashboardService = dosenDashboardService;
         this.kelasRepository = kelasRepository;
@@ -101,6 +105,7 @@ public class PenjadwalanService {
         this.ujianRepository = ujianRepository;
         this.pengawasUjianRepository = pengawasUjianRepository;
         this.presentasiRepository = presentasiRepository;
+        this.mataKuliahBukaRepository = mataKuliahBukaRepository;
     }
 
     /**
@@ -114,8 +119,57 @@ public class PenjadwalanService {
     }
 
     @Transactional(readOnly = true)
+    public SemesterPenjadwalanContextDTO getSemesterContext(String requestedSemester) {
+        List<SemesterOptionDTO> daftarSemester = SemesterAkademikResolver.toSemesterOptions(
+            mataKuliahBukaRepository.findDistinctSemester()
+        );
+        String terbaru;
+        if (!daftarSemester.isEmpty()) {
+            terbaru = daftarSemester.get(0).kode();
+        } else {
+            terbaru = kelasRepository.findLatestSemesterOverall()
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .orElse(null);
+        }
+
+        String aktif;
+        if (requestedSemester != null && !requestedSemester.isBlank()) {
+            aktif = requestedSemester.trim();
+        } else {
+            aktif = terbaru;
+        }
+
+        boolean isTerbaru;
+        if (terbaru == null) {
+            isTerbaru = true;
+        } else {
+            isTerbaru = terbaru.equals(aktif);
+        }
+
+        return new SemesterPenjadwalanContextDTO(
+            aktif,
+            SemesterAkademikResolver.formatSemesterDropdownLabel(aktif),
+            terbaru,
+            isTerbaru,
+            !isTerbaru,
+            daftarSemester
+        );
+    }
+
+    @Transactional(readOnly = true)
     public List<KelasPenjadwalanDTO> getDaftarKelasDosen(String dosenId) {
-        DosenDashboardSummaryDTO summary = dosenDashboardService.getDashboardSummary(dosenId);
+        return getDaftarKelasDosen(dosenId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<KelasPenjadwalanDTO> getDaftarKelasDosen(String dosenId, String semester) {
+        DosenDashboardSummaryDTO summary;
+        if (semester == null || semester.isBlank()) {
+            summary = dosenDashboardService.getDashboardSummary(dosenId);
+        } else {
+            summary = dosenDashboardService.getDashboardSummary(dosenId, semester.trim());
+        }
 
         Map<Integer, KelasPenjadwalanDTO> uniqueClasses = new LinkedHashMap<>();
         if (summary.mataKuliahAjar() != null) {
@@ -233,7 +287,7 @@ public class PenjadwalanService {
                     durasi,
                     true,
                     pres.getIdPresentasi(),
-                    resolveHariIndonesia(pres.getTanggal().getDayOfWeek().getValue()),
+                    KalenderPekanHelper.namaHari(pres.getTanggal().getDayOfWeek().getValue()),
                     pres.getTanggal().toString(),
                     pres.getJamMulai().format(TIME_FMT),
                     pres.getJamSelesai().format(TIME_FMT),
@@ -292,25 +346,23 @@ public class PenjadwalanService {
     }
 
     /**
-     * Weekly 5-Day (Senin - Jumat, 07:00 - 18:00) Combined Schedule Matrix
-     * Supports REGULER, UTS, and UAS modes with batch queries (zero N+1 loops).
+     * Matriks jadwal gabungan 5 hari (Senin - Jumat, 07:00 - 18:00) berbasis tanggal kalender.
+     * Pekan perkuliahan vs pekan ujian (UTS/UAS multi-minggu) terdeteksi otomatis dari tabel ujian.
      */
     @Transactional(readOnly = true)
     public MatriksMingguanResponseDTO getMatriksMingguan(
         Integer idKelas,
         Integer idKelompok,
-        String mode,
         LocalDate tanggalMulai,
         String dosenId
     ) {
-        return getMatriksMingguan(idKelas, idKelompok, mode, tanggalMulai, dosenId, null);
+        return getMatriksMingguan(idKelas, idKelompok, tanggalMulai, dosenId, null);
     }
 
     @Transactional(readOnly = true)
     public MatriksMingguanResponseDTO getMatriksMingguan(
         Integer idKelas,
         Integer idKelompok,
-        String mode,
         LocalDate tanggalMulai,
         String dosenId,
         Integer requestedDurasiMenit
@@ -319,27 +371,33 @@ public class PenjadwalanService {
             throw DosenException.badRequest("Kelas wajib dipilih.");
         }
         Integer targetKelas = idKelas;
-        String normalizedMode = normalizeMode(mode);
         Kelas kelas = kelasRepository.findByIdWithDetails(targetKelas)
             .orElseThrow(() -> DosenException.notFound("Kelas tidak ditemukan."));
-        LocalDate monday = resolveWeekMonday(normalizedMode, tanggalMulai, kelas);
+
+        String semester = resolveSemesterKelas(kelas);
+        boolean isSemesterTerbaru = isLatestSemester(semester);
+        KalenderPekanHelper.RentangUjianSemester rentangUjian = semester.isEmpty()
+            ? KalenderPekanHelper.RentangUjianSemester.KOSONG
+            : KalenderPekanHelper.bangunRentangUjian(ujianRepository.findRentangTanggalUjianBySemester(semester));
+
+        LocalDate earliestEvent = isSemesterTerbaru || semester.isEmpty()
+            ? null
+            : KalenderPekanHelper.earliestDate(
+                rentangUjian.tanggalUjianTerawal().orElse(null),
+                presentasiRepository.findEarliestTanggalBySemester(semester)
+            );
+        LocalDate defaultWeekMonday = KalenderPekanHelper.tentukanSeninPekan(
+            null, isSemesterTerbaru, earliestEvent, LocalDate.now()
+        );
+        LocalDate monday = tanggalMulai != null
+            ? KalenderPekanHelper.toMonday(tanggalMulai)
+            : defaultWeekMonday;
         LocalDate friday = monday.plusDays(GRID_JUMLAH_HARI - 1);
+        KalenderPekanHelper.InfoPekan infoPekan = rentangUjian.klasifikasiPekan(monday);
+        String perkuliahanStartDate = rentangUjian.nearestPerkuliahanMonday(defaultWeekMonday).toString();
 
-        List<HariMingguanDTO> hariList = new ArrayList<>(GRID_JUMLAH_HARI);
-        for (int i = 0; i < GRID_JUMLAH_HARI; i++) {
-            LocalDate d = monday.plusDays(i);
-            String namaHari = resolveHariIndonesia(i + 1);
-            String labelSingkat = formatDayMonthShortIndo(d);
-            hariList.add(new HariMingguanDTO(
-                i + 1,
-                namaHari,
-                d.toString(),
-                labelSingkat,
-                namaHari + ", " + labelSingkat
-            ));
-        }
-
-        String rentangLabel = formatDateFullIndo(monday) + " - " + formatDateFullIndo(friday);
+        List<HariMingguanDTO> hariList = KalenderPekanHelper.buatDaftarHari(monday);
+        String rentangLabel = KalenderPekanHelper.formatRentangLabel(monday, friday);
         String prevMonday = monday.minusWeeks(1).toString();
         String nextMonday = monday.plusWeeks(1).toString();
 
@@ -367,7 +425,7 @@ public class PenjadwalanService {
             : 0;
 
         WeeklyBatchContext weeklyCtx = loadWeeklyBatchContext(
-            targetKelas, kelas, activeKelompokId, monday, friday, dosenId
+            targetKelas, kelas, semester, activeKelompokId, monday, friday, dosenId, infoPekan.isPekanUjian()
         );
 
         Presentasi existingKelompokPres = weeklyCtx.presentasiByKelompokId().get(activeKelompokId);
@@ -383,10 +441,9 @@ public class PenjadwalanService {
         }
 
         String idMatkul = kelas.getMataKuliahBuka().getMatakuliah().getIdMatkul();
-        String namaMatkul = kelas.getMataKuliahBuka().getMatakuliah().getNama();
+        String namaMatkul = resolveCourseName(kelas.getMataKuliahBuka().getMatakuliah());
         String kodeKelas = kelas.getKodeKelas();
         String namaKelasFull = idMatkul + " - " + namaMatkul + " (Kelas " + kodeKelas + ")";
-        String namaSingkat = abbreviateCourseName(namaMatkul);
         String ruanganDefault = resolveDefaultRuanganKelas(weeklyCtx.kuliahKelasIni());
 
         RawCell[][] grid = new RawCell[GRID_JUMLAH_JAM_MINGGUAN][GRID_JUMLAH_HARI];
@@ -405,8 +462,8 @@ public class PenjadwalanService {
                     kelas,
                     activeKelompokId,
                     durasiMenit,
-                    namaSingkat,
-                    normalizedMode,
+                    namaMatkul,
+                    infoPekan.isPekanUjian(),
                     hariKe,
                     date,
                     slotStart,
@@ -421,12 +478,20 @@ public class PenjadwalanService {
             targetKelas,
             namaKelasFull,
             idMatkul,
-            namaSingkat,
+            namaMatkul,
             ruanganDefault,
             activeKelompokId,
             activeNoKelompok,
             durasiMenit,
-            normalizedMode,
+            semester,
+            SemesterAkademikResolver.formatSemesterDropdownLabel(semester),
+            isSemesterTerbaru,
+            !isSemesterTerbaru,
+            infoPekan.jenisPekan(),
+            infoPekan.labelPekan(),
+            perkuliahanStartDate,
+            rentangUjian.utsStartDateStr(),
+            rentangUjian.uasStartDateStr(),
             monday.toString(),
             friday.toString(),
             rentangLabel,
@@ -440,10 +505,12 @@ public class PenjadwalanService {
     private WeeklyBatchContext loadWeeklyBatchContext(
         Integer idKelas,
         Kelas kelas,
+        String semester,
         Integer idKelompok,
         LocalDate monday,
         LocalDate friday,
-        String requestedDosenId
+        String requestedDosenId,
+        boolean isPekanUjian
     ) {
         Set<String> dosenIds = new LinkedHashSet<>();
         if (requestedDosenId != null && !requestedDosenId.isBlank()) {
@@ -467,13 +534,16 @@ public class PenjadwalanService {
             }
         }
 
-        List<Kuliah> kuliahDosenAllDays = dosenIds.isEmpty()
-            ? Collections.emptyList()
-            : kuliahRepository.findByDosenIdsWithDetails(dosenIds);
-        List<PengawasUjian> pengawasDosenWeek = dosenIds.isEmpty()
-            ? Collections.emptyList()
-            : pengawasUjianRepository.findByTanggalBetweenAndDosenIdsWithDetails(monday, friday, dosenIds);
-        List<Presentasi> presentasiWeekAll = presentasiRepository.findByTanggalBetweenWithDetails(monday, friday);
+        // Pada pekan ujian (UTS/UAS), kuliah rutin tidak dimuat agar tidak menimbulkan bentrok palsu.
+        List<Kuliah> kuliahDosenAllDays = (!isPekanUjian && !dosenIds.isEmpty())
+            ? kuliahRepository.findByDosenIdsAndSemesterWithDetails(dosenIds, semester)
+            : Collections.emptyList();
+        List<PengawasUjian> pengawasDosenWeek = (isPekanUjian && !dosenIds.isEmpty())
+            ? pengawasUjianRepository.findBySemesterAndTanggalBetweenAndDosenIdsWithDetails(semester, monday, friday, dosenIds)
+            : Collections.emptyList();
+        List<Presentasi> presentasiWeekAll = presentasiRepository.findBySemesterAndTanggalBetweenWithDetails(
+            semester, monday, friday
+        );
 
         List<AnggotaKelompok> anggotaKelas = anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(idKelas);
         Set<String> groupNpms = new LinkedHashSet<>();
@@ -487,7 +557,7 @@ public class PenjadwalanService {
 
         List<PesertaKelas> pesertaMahasiswa = groupNpms.isEmpty()
             ? Collections.emptyList()
-            : pesertaKelasRepository.findByMahasiswaNpmInWithDetails(groupNpms);
+            : pesertaKelasRepository.findByNpmInAndSemesterWithDetails(groupNpms, semester);
 
         Set<Integer> studentKelasIds = new LinkedHashSet<>();
         Set<Integer> studentMatkulBukaIds = new LinkedHashSet<>();
@@ -503,13 +573,13 @@ public class PenjadwalanService {
             }
         }
 
-        List<Kuliah> kuliahMahasiswaAllDays = studentKelasIds.isEmpty()
-            ? Collections.emptyList()
-            : kuliahRepository.findByKelasIdsWithDetails(studentKelasIds);
+        List<Kuliah> kuliahMahasiswaAllDays = (!isPekanUjian && !studentKelasIds.isEmpty())
+            ? kuliahRepository.findByKelasIdsAndSemesterWithDetails(studentKelasIds, semester)
+            : Collections.emptyList();
 
-        List<Ujian> ujianMahasiswaWeek = studentMatkulBukaIds.isEmpty()
-            ? Collections.emptyList()
-            : ujianRepository.findByTanggalBetweenAndMatkulBukaIds(monday, friday, studentMatkulBukaIds);
+        List<Ujian> ujianMahasiswaWeek = (isPekanUjian && !studentMatkulBukaIds.isEmpty())
+            ? ujianRepository.findBySemesterAndTanggalBetweenAndMatkulBukaIds(semester, monday, friday, studentMatkulBukaIds)
+            : Collections.emptyList();
 
         List<AnggotaKelompok> anggotaSemuaKelasMahasiswa = groupNpms.isEmpty()
             ? Collections.emptyList()
@@ -543,8 +613,8 @@ public class PenjadwalanService {
         Kelas kelas,
         Integer idKelompok,
         int durasiMenit,
-        String namaSingkatMatkul,
-        String mode,
+        String namaMatkulKelas,
+        boolean isPekanUjian,
         short hariKe,
         LocalDate date,
         LocalTime slotStart,
@@ -619,7 +689,7 @@ public class PenjadwalanService {
 
         if (!otherPresentations.isEmpty()) {
             List<LocalTime[]> freeSubSlots = findFreeSubSlotsForHour(
-                ctx, idKelas, classMatkulBukaId, idKelompok, mode, hariKe, date,
+                ctx, idKelas, classMatkulBukaId, idKelompok, isPekanUjian, hariKe, date,
                 slotStart, slotEnd, durasiMenit,
                 pesertaByKelasId, pesertaByMatkulBukaId, anggotaByKelompokAll, bookedIntervals
             );
@@ -631,12 +701,17 @@ public class PenjadwalanService {
             return buildAggregatedPresentationConflictCell(occupiedItems, bookedIntervals);
         }
 
-        if ("REGULER".equals(mode)) {
+        if (!isPekanUjian) {
             for (Kuliah kul : ctx.kuliahDosenAllDays()) {
                 if (kul.getHari() != null && kul.getHari() == hariKe
                     && !idKelas.equals(kul.getKelas().getIdKelas())
                     && isOverlapping(slotStart, slotEnd, kul.getJamMulai(), kul.getJamSelesai())) {
-                    return new RawCell("BENTROK_DOSEN", "Dosen Sibuk", "Mengajar Kelas Lain", "", "", null, bookedIntervals);
+                    String namaMk = resolveCourseName(kul.getKelas().getMataKuliahBuka().getMatakuliah());
+                    String kodeKls = kul.getKelas().getKodeKelas();
+                    String deskripsi = (kodeKls != null && !kodeKls.isBlank())
+                        ? "Mengajar " + namaMk + " (Kelas " + kodeKls.trim() + ")"
+                        : "Mengajar " + namaMk;
+                    return new RawCell("BENTROK_DOSEN", "Dosen Sibuk", deskripsi, "", "", null, bookedIntervals);
                 }
             }
         } else {
@@ -644,16 +719,15 @@ public class PenjadwalanService {
                 Ujian u = pu.getUjian();
                 if (u != null
                     && date.equals(u.getTanggal())
-                    && mode.equalsIgnoreCase(u.getJenisUjian())
                     && (classMatkulBukaId == null || !classMatkulBukaId.equals(u.getMataKuliahBuka().getIdMatkulBuka()))
                     && isOverlapping(slotStart, slotEnd, u.getJamMulai(), u.getJamSelesai())) {
-                    String mkShort = abbreviateCourseName(u.getMataKuliahBuka().getMatakuliah().getNama());
-                    return new RawCell("BENTROK_DOSEN", "Dosen Sibuk", "Mengawas Ujian " + mkShort, "", "", null, bookedIntervals);
+                    String namaMk = resolveCourseName(u.getMataKuliahBuka().getMatakuliah());
+                    return new RawCell("BENTROK_DOSEN", "Dosen Sibuk", "Mengawas Ujian " + namaMk, "", "", null, bookedIntervals);
                 }
             }
         }
 
-        if ("REGULER".equals(mode)) {
+        if (!isPekanUjian) {
             for (Kuliah kul : ctx.kuliahMahasiswaAllDays()) {
                 if (kul.getHari() != null && kul.getHari() == hariKe
                     && !idKelas.equals(kul.getKelas().getIdKelas())
@@ -661,8 +735,8 @@ public class PenjadwalanService {
                     List<PesertaKelas> students = pesertaByKelasId.getOrDefault(kul.getKelas().getIdKelas(), Collections.emptyList());
                     if (!students.isEmpty()) {
                         String names = joinStudentFirstNames(students);
-                        String mkShort = abbreviateCourseName(kul.getKelas().getMataKuliahBuka().getMatakuliah().getNama());
-                        String agenda = "Kuliah " + mkShort;
+                        String namaMk = resolveCourseName(kul.getKelas().getMataKuliahBuka().getMatakuliah());
+                        String agenda = "Kuliah " + namaMk;
                         return new RawCell(
                             "BENTROK_MAHASISWA",
                             "Mahasiswa Sibuk",
@@ -679,14 +753,13 @@ public class PenjadwalanService {
             for (Ujian u : ctx.ujianMahasiswaWeek()) {
                 Integer mkbId = u.getMataKuliahBuka().getIdMatkulBuka();
                 if (date.equals(u.getTanggal())
-                    && mode.equalsIgnoreCase(u.getJenisUjian())
                     && (classMatkulBukaId == null || !classMatkulBukaId.equals(mkbId))
                     && isOverlapping(slotStart, slotEnd, u.getJamMulai(), u.getJamSelesai())) {
                     List<PesertaKelas> students = pesertaByMatkulBukaId.getOrDefault(mkbId, Collections.emptyList());
                     if (!students.isEmpty()) {
                         String names = joinStudentFirstNames(students);
-                        String mkShort = abbreviateCourseName(u.getMataKuliahBuka().getMatakuliah().getNama());
-                        String agenda = "Ujian " + u.getJenisUjian().toUpperCase() + " " + mkShort;
+                        String namaMk = resolveCourseName(u.getMataKuliahBuka().getMatakuliah());
+                        String agenda = "Ujian " + u.getJenisUjian().toUpperCase() + " " + namaMk;
                         return new RawCell(
                             "BENTROK_MAHASISWA",
                             "Mahasiswa Sibuk",
@@ -719,10 +792,10 @@ public class PenjadwalanService {
                     }
                 }
                 String names = String.join(", ", firstNames);
-                String mkShort = abbreviateCourseName(
-                    p.getKelompok().getKelas().getMataKuliahBuka().getMatakuliah().getNama()
+                String namaMk = resolveCourseName(
+                    p.getKelompok().getKelas().getMataKuliahBuka().getMatakuliah()
                 );
-                String agenda = "Presentasi " + mkShort;
+                String agenda = "Presentasi " + namaMk;
                 return new RawCell(
                     "BENTROK_MAHASISWA",
                     "Mahasiswa Sibuk",
@@ -735,13 +808,13 @@ public class PenjadwalanService {
             }
         }
 
-        if ("REGULER".equals(mode)) {
+        if (!isPekanUjian) {
             for (Kuliah kul : ctx.kuliahKelasIni()) {
                 if (kul.getHari() != null && kul.getHari() == hariKe
                     && isOverlapping(slotStart, slotEnd, kul.getJamMulai(), kul.getJamSelesai())) {
                     return new RawCell(
                         "PRIORITAS_KELAS",
-                        "Jam Reguler " + namaSingkatMatkul,
+                        "Jam Reguler " + namaMatkulKelas,
                         "Aman, Semua Bisa Hadir",
                         "",
                         "",
@@ -753,12 +826,11 @@ public class PenjadwalanService {
         } else if (classMatkulBukaId != null) {
             for (Ujian u : ctx.ujianMahasiswaWeek()) {
                 if (date.equals(u.getTanggal())
-                    && mode.equalsIgnoreCase(u.getJenisUjian())
                     && classMatkulBukaId.equals(u.getMataKuliahBuka().getIdMatkulBuka())
                     && isOverlapping(slotStart, slotEnd, u.getJamMulai(), u.getJamSelesai())) {
                     return new RawCell(
                         "PRIORITAS_KELAS",
-                        "Jadwal Ujian " + namaSingkatMatkul,
+                        "Jadwal Ujian " + namaMatkulKelas,
                         "Aman, Semua Bisa Hadir",
                         "",
                         "",
@@ -935,7 +1007,7 @@ public class PenjadwalanService {
         Integer idKelas,
         Integer classMatkulBukaId,
         Integer idKelompok,
-        String mode,
+        boolean isPekanUjian,
         short hariKe,
         LocalDate date,
         LocalTime slotStart,
@@ -955,7 +1027,7 @@ public class PenjadwalanService {
             LocalTime subStart = cursor;
             LocalTime subEnd = cursor.plusMinutes(effectiveDurasi);
             if (hasSubSlotConflict(
-                ctx, idKelas, classMatkulBukaId, idKelompok, mode, hariKe, date,
+                ctx, idKelas, classMatkulBukaId, idKelompok, isPekanUjian, hariKe, date,
                 subStart, subEnd, pesertaByKelasId, pesertaByMatkulBukaId, anggotaByKelompokAll
             )) {
                 String blockedKey = formatBookedRangeKey(subStart, subEnd);
@@ -975,7 +1047,7 @@ public class PenjadwalanService {
         Integer idKelas,
         Integer classMatkulBukaId,
         Integer idKelompok,
-        String mode,
+        boolean isPekanUjian,
         short hariKe,
         LocalDate date,
         LocalTime subStart,
@@ -1002,7 +1074,7 @@ public class PenjadwalanService {
             }
         }
 
-        if ("REGULER".equals(mode)) {
+        if (!isPekanUjian) {
             for (Kuliah kul : ctx.kuliahDosenAllDays()) {
                 if (kul.getHari() != null && kul.getHari() == hariKe
                     && !idKelas.equals(kul.getKelas().getIdKelas())
@@ -1021,7 +1093,7 @@ public class PenjadwalanService {
         } else {
             for (PengawasUjian pu : ctx.pengawasDosenWeek()) {
                 Ujian u = pu.getUjian();
-                if (u != null && date.equals(u.getTanggal()) && mode.equalsIgnoreCase(u.getJenisUjian())
+                if (u != null && date.equals(u.getTanggal())
                     && (classMatkulBukaId == null || !classMatkulBukaId.equals(u.getMataKuliahBuka().getIdMatkulBuka()))
                     && isOverlapping(subStart, subEnd, u.getJamMulai(), u.getJamSelesai())) {
                     return true;
@@ -1029,7 +1101,7 @@ public class PenjadwalanService {
             }
             for (Ujian u : ctx.ujianMahasiswaWeek()) {
                 Integer mkbId = u.getMataKuliahBuka().getIdMatkulBuka();
-                if (date.equals(u.getTanggal()) && mode.equalsIgnoreCase(u.getJenisUjian())
+                if (date.equals(u.getTanggal())
                     && (classMatkulBukaId == null || !classMatkulBukaId.equals(mkbId))
                     && isOverlapping(subStart, subEnd, u.getJamMulai(), u.getJamSelesai())
                     && !pesertaByMatkulBukaId.getOrDefault(mkbId, Collections.emptyList()).isEmpty()) {
@@ -1167,26 +1239,11 @@ public class PenjadwalanService {
         return "Mata Kuliah";
     }
 
-    private String abbreviateCourseName(String namaMatkul) {
-        if (namaMatkul == null || namaMatkul.isBlank()) return "MK";
-        String lower = namaMatkul.toLowerCase();
-        if (lower.contains("jaringan komputer")) return "Jarkom";
-        if (lower.contains("algoritma dan struktur data") || lower.contains("struktur data")) return "ASD";
-        if (lower.contains("rekayasa perangkat lunak") || lower.contains("pembangunan perangkat lunak")) return "RPL";
-        if (lower.contains("sistem operasi")) return "Sisop";
-        if (lower.contains("manajemen proyek")) return "Mpro";
-        if (lower.contains("pemrograman berorientasi objek")) return "PBO";
-        if (lower.contains("back end")) return "Back End";
-        if (lower.contains("basis data")) return "Basdat";
-        String[] words = namaMatkul.trim().split("\\s+");
-        if (words.length == 1) return words[0];
-        StringBuilder sb = new StringBuilder();
-        for (String w : words) {
-            if (!w.isEmpty() && Character.isUpperCase(w.charAt(0)) && !"dan".equalsIgnoreCase(w)) {
-                sb.append(w.charAt(0));
-            }
+    private String resolveCourseName(MataKuliah mk) {
+        if (mk != null && mk.getNama() != null && !mk.getNama().isBlank()) {
+            return mk.getNama().trim();
         }
-        return sb.length() >= 2 ? sb.toString() : words[0];
+        return "Mata Kuliah";
     }
 
     private String resolveDefaultRuanganKelas(List<Kuliah> kuliahList) {
@@ -1293,7 +1350,7 @@ public class PenjadwalanService {
             namaKelas,
             targetRuangan,
             targetTanggal.toString(),
-            resolveHariIndonesia(targetTanggal.getDayOfWeek().getValue()),
+            KalenderPekanHelper.namaHari(targetTanggal.getDayOfWeek().getValue()),
             slots
         );
     }
@@ -1365,6 +1422,7 @@ public class PenjadwalanService {
         if (idKelasKelompok != null && !idKelasKelompok.equals(idKelas)) {
             throw new IllegalArgumentException("Kelompok yang dipilih bukan bagian dari kelas ini.");
         }
+        ensureSemesterTerbaru(kelompok.getKelas());
 
         String rawRoom = (request.ruangan() != null && !request.ruangan().isBlank())
             ? request.ruangan()
@@ -1478,9 +1536,15 @@ public class PenjadwalanService {
         if (idPresentasi == null) {
             throw new IllegalArgumentException("ID jadwal presentasi tidak valid.");
         }
-        if (presentasiRepository.existsById(idPresentasi)) {
-            presentasiRepository.deleteById(idPresentasi);
+        Optional<Presentasi> existing = presentasiRepository.findById(idPresentasi);
+        if (existing.isEmpty()) {
+            return;
         }
+        Presentasi pres = existing.get();
+        if (pres.getKelompok() != null) {
+            ensureSemesterTerbaru(pres.getKelompok().getKelas());
+        }
+        presentasiRepository.deleteById(idPresentasi);
     }
 
     /**
@@ -1496,6 +1560,11 @@ public class PenjadwalanService {
         String requestedDosenId
     ) {
         short hari = (short) tanggal.getDayOfWeek().getValue();
+        String semester = resolveSemesterKelas(kelas);
+        boolean isPekanUjian = !semester.isEmpty()
+            && KalenderPekanHelper.bangunRentangUjian(ujianRepository.findRentangTanggalUjianBySemester(semester))
+                .klasifikasiPekan(tanggal)
+                .isPekanUjian();
 
         Set<String> dosenIds = new LinkedHashSet<>();
         if (requestedDosenId != null && !requestedDosenId.isBlank()) {
@@ -1518,13 +1587,13 @@ public class PenjadwalanService {
             }
         }
 
-        List<Kuliah> kuliahDosen = dosenIds.isEmpty()
-            ? Collections.emptyList()
-            : kuliahRepository.findByHariAndDosenIdsWithDetails(hari, dosenIds);
+        List<Kuliah> kuliahDosen = (!isPekanUjian && !dosenIds.isEmpty())
+            ? kuliahRepository.findByHariAndDosenIdsAndSemesterWithDetails(hari, dosenIds, semester)
+            : Collections.emptyList();
         List<PengawasUjian> pengawasDosen = dosenIds.isEmpty()
             ? Collections.emptyList()
-            : pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(tanggal, dosenIds);
-        List<Presentasi> presentasiTanggalAll = presentasiRepository.findByTanggalWithDetails(tanggal);
+            : pengawasUjianRepository.findBySemesterAndTanggalAndDosenIdsWithDetails(semester, tanggal, dosenIds);
+        List<Presentasi> presentasiTanggalAll = presentasiRepository.findBySemesterAndTanggalWithDetails(semester, tanggal);
 
         List<AnggotaKelompok> anggotaKelas = anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(idKelas);
         Map<Integer, List<AnggotaItemDTO>> anggotaByKelompokId = new HashMap<>();
@@ -1545,7 +1614,7 @@ public class PenjadwalanService {
 
         List<PesertaKelas> pesertaMahasiswa = targetNpms.isEmpty()
             ? Collections.emptyList()
-            : pesertaKelasRepository.findByMahasiswaNpmInWithDetails(targetNpms);
+            : pesertaKelasRepository.findByNpmInAndSemesterWithDetails(targetNpms, semester);
 
         Set<Integer> studentKelasIds = new LinkedHashSet<>();
         Set<Integer> studentMatkulBukaIds = new LinkedHashSet<>();
@@ -1558,13 +1627,13 @@ public class PenjadwalanService {
             }
         }
 
-        List<Kuliah> kuliahMahasiswa = studentKelasIds.isEmpty()
-            ? Collections.emptyList()
-            : kuliahRepository.findByHariAndKelasIdsWithDetails(hari, studentKelasIds);
+        List<Kuliah> kuliahMahasiswa = (!isPekanUjian && !studentKelasIds.isEmpty())
+            ? kuliahRepository.findByHariAndKelasIdsAndSemesterWithDetails(hari, studentKelasIds, semester)
+            : Collections.emptyList();
 
         List<Ujian> ujianMahasiswa = studentMatkulBukaIds.isEmpty()
             ? Collections.emptyList()
-            : ujianRepository.findByTanggalAndMatkulBukaIds(tanggal, studentMatkulBukaIds);
+            : ujianRepository.findBySemesterAndTanggalAndMatkulBukaIds(semester, tanggal, studentMatkulBukaIds);
 
         List<AnggotaKelompok> anggotaSemuaKelasMahasiswa = targetNpms.isEmpty()
             ? Collections.emptyList()
@@ -1579,11 +1648,13 @@ public class PenjadwalanService {
 
         List<Presentasi> presentasiMahasiswa = studentKelompokIds.isEmpty()
             ? Collections.emptyList()
-            : presentasiRepository.findByTanggalAndKelompokIdsWithDetails(tanggal, studentKelompokIds);
+            : presentasiRepository.findBySemesterAndTanggalAndKelompokIdsWithDetails(semester, tanggal, studentKelompokIds);
 
-        List<Kuliah> kuliahRuangan = kuliahRepository.findByHariAndRuanganWithDetails(hari, ruangan);
-        List<Ujian> ujianRuangan = ujianRepository.findByTanggalAndRuanganWithDetails(tanggal, ruangan);
-        List<Presentasi> presentasiRuangan = presentasiRepository.findByTanggalAndRuanganWithDetails(tanggal, ruangan);
+        List<Kuliah> kuliahRuangan = isPekanUjian
+            ? Collections.emptyList()
+            : kuliahRepository.findByHariAndRuanganAndSemesterWithDetails(hari, ruangan, semester);
+        List<Ujian> ujianRuangan = ujianRepository.findBySemesterAndTanggalAndRuanganWithDetails(semester, tanggal, ruangan);
+        List<Presentasi> presentasiRuangan = presentasiRepository.findBySemesterAndTanggalAndRuanganWithDetails(semester, tanggal, ruangan);
 
         List<Presentasi> presentasiKelasIni = presentasiRepository.findByKelasIdWithDetails(idKelas);
         Map<Integer, Presentasi> presentasiByKelompokId = new HashMap<>();
@@ -2008,69 +2079,27 @@ public class PenjadwalanService {
         }
     }
 
-    private String normalizeMode(String rawMode) {
-        if (rawMode == null || rawMode.isBlank()) {
-            return "REGULER";
+    private String resolveSemesterKelas(Kelas kelas) {
+        if (kelas == null || kelas.getMataKuliahBuka() == null || kelas.getMataKuliahBuka().getSemesterAkademik() == null) {
+            return "";
         }
-        String upper = rawMode.trim().toUpperCase();
-        if ("UTS".equals(upper) || "UAS".equals(upper)) {
-            return upper;
+        return kelas.getMataKuliahBuka().getSemesterAkademik().trim();
+    }
+
+    private boolean isLatestSemester(String semester) {
+        Optional<String> latest = kelasRepository.findLatestSemesterOverall()
+            .map(String::trim)
+            .filter(s -> !s.isEmpty());
+        return latest.isEmpty() || latest.get().equals(semester);
+    }
+
+    private void ensureSemesterTerbaru(Kelas kelas) {
+        String semester = resolveSemesterKelas(kelas);
+        if (!semester.isEmpty() && !isLatestSemester(semester)) {
+            throw DosenException.badRequest(
+                "Semester lampau bersifat hanya-baca. Penjadwalan hanya dapat diubah pada semester terbaru."
+            );
         }
-        return "REGULER";
-    }
-
-    /**
-     * Senin awal tampilan mingguan. Tanggal yang diminta dipakai bila ada. Tanpa tanggal, mode REGULER membuka
-     * minggu berjalan, sedangkan mode UTS/UAS membuka minggu ujian paling awal pada semester kelas
-     * (atau minggu berjalan bila ujian belum dijadwalkan).
-     */
-    private LocalDate resolveWeekMonday(String mode, LocalDate requestedDate, Kelas kelas) {
-        LocalDate anchor = requestedDate;
-        if (anchor == null) {
-            anchor = "REGULER".equals(mode)
-                ? LocalDate.now()
-                : tanggalUjianTerawal(mode, kelas).orElse(LocalDate.now());
-        }
-        return anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-    }
-
-    private Optional<LocalDate> tanggalUjianTerawal(String jenisUjian, Kelas kelas) {
-        String semester = kelas.getMataKuliahBuka() != null ? kelas.getMataKuliahBuka().getSemesterAkademik() : null;
-        if (semester == null || semester.isBlank()) {
-            return Optional.empty();
-        }
-        return ujianRepository.findBySemesterWithDetails(semester.trim()).stream()
-            .filter(u -> jenisUjian.equalsIgnoreCase(u.getJenisUjian()) && u.getTanggal() != null)
-            .map(Ujian::getTanggal)
-            .min(Comparator.naturalOrder());
-    }
-
-    private String resolveHariIndonesia(int dayOfWeek) {
-        return switch (dayOfWeek) {
-            case 1 -> "Senin";
-            case 2 -> "Selasa";
-            case 3 -> "Rabu";
-            case 4 -> "Kamis";
-            case 5 -> "Jumat";
-            case 6 -> "Sabtu";
-            case 7 -> "Minggu";
-            default -> "Senin";
-        };
-    }
-
-    private String formatDayMonthShortIndo(LocalDate date) {
-        String[] shortMonths = {
-            "", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
-        };
-        return String.format("%02d %s", date.getDayOfMonth(), shortMonths[date.getMonthValue()]);
-    }
-
-    private String formatDateFullIndo(LocalDate date) {
-        String[] fullMonths = {
-            "", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-            "Juli", "Agustus", "September", "Oktober", "November", "Desember"
-        };
-        return String.format("%02d %s %d", date.getDayOfMonth(), fullMonths[date.getMonthValue()], date.getYear());
     }
 
     private record RawCell(

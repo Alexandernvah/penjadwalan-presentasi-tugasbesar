@@ -123,9 +123,17 @@
 .mhs-page-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 1.5rem;
+}
+
+.mhs-section-heading {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 0.85rem;
 }
 
 .mhs-page-title {

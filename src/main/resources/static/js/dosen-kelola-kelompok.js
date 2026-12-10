@@ -33,6 +33,8 @@
     });
   }
 
+  const selectSemester = document.getElementById('select-semester');
+  const bannerReadOnly = document.getElementById('banner-semester-readonly');
   const selectKelas = document.getElementById('select-kelas');
   const containerKelompok = document.getElementById('container-kelompok');
 
@@ -60,8 +62,20 @@
   const btnConfirmDelete = document.getElementById('btn-confirm-delete');
   let groupToDelete = null;
 
-  // Cache daftar kelompok yang terakhir dimuat dari server
+  // Cache daftar kelompok dan status semester yang terakhir dimuat dari server
   let currentKelompokList = [];
+  let activeSemester = '';
+  let isReadOnlySemester = false;
+
+  function syncReadOnlyUi() {
+    if (bannerReadOnly) {
+      bannerReadOnly.classList.toggle('hidden', !isReadOnlySemester);
+    }
+    if (btnOpenModal) {
+      const noClass = !selectKelas || !selectKelas.value;
+      btnOpenModal.disabled = isReadOnlySemester || noClass;
+    }
+  }
 
   // Banner galat tingkat halaman (di atas daftar kelompok)
   function showPageError(message) {
@@ -122,6 +136,7 @@
   }
 
   function openModal() {
+    if (isReadOnlySemester) return;
     if (modalTambahKelompok) {
       hideModalError('tambah-modal-error');
       modalTambahKelompok.classList.add('active');
@@ -138,7 +153,7 @@
 
   // Modal Control - Edit
   function openEditModal(group) {
-    if (!modalEditKelompok) return;
+    if (isReadOnlySemester || !modalEditKelompok) return;
     hideModalError('edit-modal-error');
     if (modalEditTitle) {
       modalEditTitle.textContent = `Edit Kelompok ${group.nomorKelompok || ''}`;
@@ -161,7 +176,7 @@
 
   // Modal Control - Konfirmasi Hapus
   function openDeleteModal(idKelompok, nomorKelompok) {
-    if (!modalKonfirmasiHapus) return;
+    if (isReadOnlySemester || !modalKonfirmasiHapus) return;
     groupToDelete = { id: idKelompok, nomor: nomorKelompok };
     if (deleteGroupNameEl) {
       deleteGroupNameEl.textContent = `Kelompok ${nomorKelompok}`;
@@ -244,36 +259,32 @@
     }
   });
 
-  // Load Classes into Filter
-  async function loadClasses() {
-    try {
-      // Identitas dosen ditentukan server dari sesi login.
-      const response = await fetch('/api/dosen/dashboard/summary', {
-        headers: { 'Accept': 'application/json' }
-      });
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response, `Daftar kelas gagal dimuat (HTTP ${response.status}).`));
-      }
+  function populateSemesterDropdown(options, selectedKode) {
+    if (!selectSemester) return;
+    selectSemester.innerHTML = '';
 
-      const data = await response.json();
-      if (data.namaDosen) {
-        const topbarName = document.getElementById('topbar-lecturer-name');
-        const dropdownName = document.getElementById('dropdown-lecturer-name');
-        const dropdownEmail = document.getElementById('dropdown-lecturer-email');
-        if (topbarName) topbarName.textContent = data.namaDosen;
-        if (dropdownName) dropdownName.textContent = data.namaDosen;
-        if (dropdownEmail && data.email) dropdownEmail.textContent = data.email;
-      }
+    const list = Array.isArray(options) ? options : [];
+    if (list.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Semester belum tersedia';
+      selectSemester.appendChild(opt);
+      return;
+    }
 
-      populateClassDropdown(data.mataKuliahAjar || []);
-    } catch (err) {
-      console.error('Gagal memuat daftar kelas:', err);
-      populateClassDropdown([]);
-      showPageError(err.message || 'Daftar kelas gagal dimuat.');
+    list.forEach(function (item) {
+      const opt = document.createElement('option');
+      opt.value = item.kode;
+      opt.textContent = item.label;
+      selectSemester.appendChild(opt);
+    });
+    selectSemester.value = selectedKode || list[0].kode;
+    if (!selectSemester.value) {
+      selectSemester.selectedIndex = 0;
     }
   }
 
-  function populateClassDropdown(classes) {
+  function populateClassDropdown(classes, preferredKelasId) {
     if (!selectKelas) return;
     selectKelas.innerHTML = '';
 
@@ -293,40 +304,57 @@
       opt.value = '';
       opt.textContent = 'Belum ada kelas';
       selectKelas.appendChild(opt);
-      currentKelompokList = [];
-      showListMessage('Anda belum memiliki kelas pada semester ini.');
       return;
     }
 
-    loadKelompokData(selectKelas.value);
+    if (preferredKelasId != null && seen.has(preferredKelasId)) {
+      selectKelas.value = String(preferredKelasId);
+    }
   }
 
-  // Load Groups
-  async function loadKelompokData(kelasId) {
-    if (!containerKelompok) return;
-    containerKelompok.innerHTML = '<div class="dosen-course-empty">Memuat daftar kelompok...</div>';
-
-    if (!kelasId) {
-      currentKelompokList = [];
-      showListMessage('Pilih kelas terlebih dahulu.');
-      return;
+  async function loadKelompokPage(semester, kelasId) {
+    if (containerKelompok) {
+      containerKelompok.innerHTML = '<div class="dosen-course-empty">Memuat daftar kelompok...</div>';
     }
 
     try {
-      const response = await fetch(`/api/dosen/kelompok?kelasId=${encodeURIComponent(kelasId)}`);
+      const params = new URLSearchParams();
+      if (semester) params.set('semester', semester);
+      if (kelasId) params.set('kelasId', kelasId);
+      const query = params.toString();
+      const url = query ? `/api/dosen/kelompok?${query}` : '/api/dosen/kelompok';
+
+      const response = await fetch(url, {
+        cache: 'no-store',
+        headers: { 'Accept': 'application/json' }
+      });
 
       if (!response.ok) {
         throw new Error(await readErrorMessage(response, `Daftar kelompok gagal dimuat (HTTP ${response.status}).`));
       }
 
       hidePageError();
-      const list = await response.json();
-      currentKelompokList = Array.isArray(list) ? list : [];
-      renderKelompokCards(currentKelompokList);
+      const data = await response.json();
+      activeSemester = data.selectedSemester || '';
+      isReadOnlySemester = data.isSemesterTerbaru === false;
+
+      populateSemesterDropdown(data.semesterOptions || [], activeSemester);
+      populateClassDropdown(data.kelasList || [], data.selectedKelasId);
+
+      currentKelompokList = Array.isArray(data.kelompokList) ? data.kelompokList : [];
+      if (!selectKelas || !selectKelas.value) {
+        showListMessage('Anda belum memiliki kelas pada semester ini.');
+      } else {
+        renderKelompokCards(currentKelompokList);
+      }
+      syncReadOnlyUi();
     } catch (err) {
       console.error('Error fetching kelompok:', err);
+      populateClassDropdown([], null);
       currentKelompokList = [];
       showListMessage(err.message || 'Daftar kelompok gagal dimuat.');
+      showPageError(err.message || 'Daftar kelompok gagal dimuat.');
+      syncReadOnlyUi();
     }
   }
 
@@ -489,9 +517,23 @@
       // Wire Dropdown Toggle on Three Dots
       const menuBtn = card.querySelector('.btn-card-menu');
       const actionMenu = card.querySelector('.card-action-menu');
+      const editBtn = card.querySelector('.btn-edit-group');
+      const deleteBtn = card.querySelector('.btn-delete-group');
+
+      if (menuBtn) {
+        menuBtn.disabled = isReadOnlySemester;
+      }
+      if (editBtn) {
+        editBtn.disabled = isReadOnlySemester;
+      }
+      if (deleteBtn) {
+        deleteBtn.disabled = isReadOnlySemester;
+      }
+
       if (menuBtn && actionMenu) {
         menuBtn.addEventListener('click', function (e) {
           e.stopPropagation();
+          if (isReadOnlySemester) return;
           const isCurrentlyHidden = actionMenu.classList.contains('hidden');
           closeAllCardDropdowns();
           if (isCurrentlyHidden) {
@@ -502,7 +544,6 @@
       }
 
       // Wire Edit Action
-      const editBtn = card.querySelector('.btn-edit-group');
       if (editBtn) {
         editBtn.addEventListener('click', function (e) {
           e.stopPropagation();
@@ -512,7 +553,6 @@
       }
 
       // Wire Delete Action
-      const deleteBtn = card.querySelector('.btn-delete-group');
       if (deleteBtn) {
         deleteBtn.addEventListener('click', function (e) {
           e.stopPropagation();
@@ -588,7 +628,7 @@
         }
 
         closeModal();
-        loadKelompokData(currentClassId);
+        loadKelompokPage(activeSemester, currentClassId);
       } catch (err) {
         console.error('Error generating batch kelompok:', err);
         showModalError('tambah-modal-error', 'tambah-modal-error-text', 'Gagal membuat kelompok. Periksa koneksi lalu coba lagi.');
@@ -656,7 +696,7 @@
         }
 
         closeEditModal();
-        loadKelompokData(currentClassId);
+        loadKelompokPage(activeSemester, currentClassId);
       } catch (err) {
         console.error('Gagal memperbarui kelompok:', err);
         showModalError('edit-modal-error', 'edit-modal-error-text', 'Gagal menyimpan perubahan. Periksa koneksi lalu coba lagi.');
@@ -680,21 +720,42 @@
 
       // Muat ulang dari server supaya tampilan sama dengan isi database (nomor kelompok tidak diurut ulang)
       hidePageError();
-      await loadKelompokData(currentClassId);
+      await loadKelompokPage(activeSemester, currentClassId);
     } catch (err) {
       console.error('Gagal menghapus kelompok:', err);
       showPageError(err.message || 'Gagal menghapus kelompok.');
     }
   }
 
-  // Change Event on Filter Select
-  if (selectKelas) {
-    selectKelas.addEventListener('change', function () {
-      loadKelompokData(this.value);
+  if (selectSemester) {
+    selectSemester.addEventListener('change', function () {
+      activeSemester = this.value || '';
+      loadKelompokPage(activeSemester, null);
     });
   }
 
-  // Initialize
-  loadClasses();
+  // Change Event on Filter Select
+  if (selectKelas) {
+    selectKelas.addEventListener('change', function () {
+      loadKelompokPage(activeSemester, this.value);
+    });
+  }
+
+  function resetAndLoad() {
+    activeSemester = '';
+    if (selectSemester) selectSemester.value = '';
+    loadKelompokPage('', null);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', resetAndLoad);
+  } else {
+    resetAndLoad();
+  }
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) {
+      resetAndLoad();
+    }
+  });
 })();
 

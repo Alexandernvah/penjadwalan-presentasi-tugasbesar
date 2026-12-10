@@ -78,6 +78,40 @@ public interface PengawasUjianRepository extends JpaRepository<PengawasUjian, Pe
         """)
     List<PengawasUjian> findByUjianIdsWithDosen(@Param("ujianIds") Collection<Integer> ujianIds);
 
+    @Query("""
+        SELECT pu FROM PengawasUjian pu
+        JOIN FETCH pu.dosen d
+        JOIN FETCH pu.ujian u
+        JOIN FETCH u.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE TRIM(mkb.semesterAkademik) = :semester
+          AND u.tanggal BETWEEN :startDate AND :endDate
+          AND d.nomorIndukDosen IN :dosenIds
+        ORDER BY u.tanggal ASC, u.jamMulai ASC
+        """)
+    List<PengawasUjian> findBySemesterAndTanggalBetweenAndDosenIdsWithDetails(
+        @Param("semester") String semester,
+        @Param("startDate") LocalDate startDate,
+        @Param("endDate") LocalDate endDate,
+        @Param("dosenIds") Collection<String> dosenIds
+    );
+
+    @Query("""
+        SELECT pu FROM PengawasUjian pu
+        JOIN FETCH pu.dosen d
+        JOIN FETCH pu.ujian u
+        JOIN FETCH u.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE TRIM(mkb.semesterAkademik) = :semester
+          AND u.tanggal = :tanggal
+          AND d.nomorIndukDosen IN :dosenIds
+        """)
+    List<PengawasUjian> findBySemesterAndTanggalAndDosenIdsWithDetails(
+        @Param("semester") String semester,
+        @Param("tanggal") LocalDate tanggal,
+        @Param("dosenIds") Collection<String> dosenIds
+    );
+
     boolean existsByDosen_NomorIndukDosen(String nomorIndukDosen);
 
     long countByUjian_IdUjian(Integer idUjian);

@@ -123,12 +123,29 @@
       </header>
 
       <main class="dosen-content">
-        <section class="dosen-welcome-section" aria-labelledby="heading-penjadwalan">
-          <h1 id="heading-penjadwalan" class="dosen-welcome-title">Penentuan Jadwal Presentasi</h1>
-          <p class="dosen-welcome-subtitle">
-            Pilih mata kuliah dan kelompok untuk meninjau informasi anggota serta menjadwalkan waktu presentasi kelompok.
-          </p>
-        </section>
+        <div class="dosen-page-header-row">
+          <section class="dosen-welcome-section" aria-labelledby="heading-penjadwalan">
+            <h1 id="heading-penjadwalan" class="dosen-welcome-title">Penentuan Jadwal Presentasi</h1>
+            <p class="dosen-welcome-subtitle">
+              Pilih mata kuliah dan kelompok untuk meninjau informasi anggota serta menjadwalkan waktu presentasi kelompok.
+            </p>
+          </section>
+
+          <div class="dosen-semester-control">
+            <label for="select-semester" class="dosen-semester-label">Semester</label>
+            <select id="select-semester" class="dosen-semester-select" autocomplete="off">
+              <option value="">Memuat semester...</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="banner-semester-readonly" class="dosen-readonly-banner hidden" role="status" aria-live="polite">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span>Mode hanya-baca untuk semester lampau. Penjadwalan dan pembatalan presentasi hanya tersedia pada semester terbaru.</span>
+        </div>
 
         <section class="dosen-filter-card" aria-label="Filter Mata Kuliah dan Kelompok">
           <div class="dosen-penjadwalan-filter-2col">
@@ -255,15 +272,23 @@
       </div>
 
       <div class="modal-visualisasi-body">
-        <div class="jadwal-mode-tabs-wrapper">
-          <div class="jadwal-mode-tabs" role="tablist" aria-label="Pilih Periode Jadwal">
-            <button type="button" class="jadwal-mode-tab active" data-mode="REGULER" role="tab" aria-selected="true">
-              Pekan Perkuliahan Biasa
+        <div id="modal-readonly-notice" class="dosen-readonly-banner hidden" role="status">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span>Semester lampau bersifat hanya-baca. Slot jadwal tidak dapat diubah.</span>
+        </div>
+
+        <div class="jadwal-period-tabs-wrapper">
+          <div class="jadwal-period-tabs" role="group" aria-label="Lompat Periode Pekan">
+            <button type="button" id="btn-period-perkuliahan" class="jadwal-period-tab active" data-period="PERKULIAHAN" aria-pressed="true">
+              Pekan Perkuliahan
             </button>
-            <button type="button" class="jadwal-mode-tab" data-mode="UTS" role="tab" aria-selected="false">
+            <button type="button" id="btn-period-uts" class="jadwal-period-tab" data-period="UTS" aria-pressed="false">
               Pekan UTS
             </button>
-            <button type="button" class="jadwal-mode-tab" data-mode="UAS" role="tab" aria-selected="false">
+            <button type="button" id="btn-period-uas" class="jadwal-period-tab" data-period="UAS" aria-pressed="false">
               Pekan UAS
             </button>
           </div>
@@ -272,7 +297,7 @@
         <div class="jadwal-legend-bar" aria-label="Keterangan Warna Jadwal">
           <span class="jadwal-legend-entry">
             <span class="legend-swatch swatch-blue" aria-hidden="true"></span>
-            <span>Jadwal Kelas Reguler (Prioritas)</span>
+            <span id="legend-label-prioritas">Jadwal Kelas Reguler (Prioritas)</span>
           </span>
           <span class="jadwal-legend-entry">
             <span class="legend-swatch swatch-green" aria-hidden="true"></span>

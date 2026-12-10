@@ -12,6 +12,7 @@ import com.unpar.scheduler.dto.penjadwalan.MatriksPenjadwalanResponseDTO;
 import com.unpar.scheduler.dto.penjadwalan.PresentasiTerjadwalDTO;
 import com.unpar.scheduler.dto.penjadwalan.RuanganOptionDTO;
 import com.unpar.scheduler.dto.penjadwalan.SelMatriksMingguanDTO;
+import com.unpar.scheduler.dto.penjadwalan.SemesterPenjadwalanContextDTO;
 import com.unpar.scheduler.dto.penjadwalan.SimpanPresentasiRequestDTO;
 import com.unpar.scheduler.model.entity.Akun;
 import com.unpar.scheduler.model.entity.AnggotaKelompok;
@@ -22,6 +23,7 @@ import com.unpar.scheduler.model.entity.Kuliah;
 import com.unpar.scheduler.model.entity.Mahasiswa;
 import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.model.entity.MataKuliahBuka;
+import com.unpar.scheduler.model.entity.PengawasUjian;
 import com.unpar.scheduler.model.entity.PesertaKelas;
 import com.unpar.scheduler.model.entity.Presentasi;
 import com.unpar.scheduler.model.entity.Ujian;
@@ -29,6 +31,7 @@ import com.unpar.scheduler.repository.AnggotaKelompokRepository;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.KelompokRepository;
 import com.unpar.scheduler.repository.KuliahRepository;
+import com.unpar.scheduler.repository.MataKuliahBukaRepository;
 import com.unpar.scheduler.repository.PengawasUjianRepository;
 import com.unpar.scheduler.repository.PesertaKelasRepository;
 import com.unpar.scheduler.repository.PresentasiRepository;
@@ -80,6 +83,8 @@ class PenjadwalanServiceTest {
     private PengawasUjianRepository pengawasUjianRepository;
     @Mock
     private PresentasiRepository presentasiRepository;
+    @Mock
+    private MataKuliahBukaRepository mataKuliahBukaRepository;
 
     private PenjadwalanService penjadwalanService;
 
@@ -105,7 +110,8 @@ class PenjadwalanServiceTest {
             kuliahRepository,
             ujianRepository,
             pengawasUjianRepository,
-            presentasiRepository
+            presentasiRepository,
+            mataKuliahBukaRepository
         );
 
         Akun akunDosen = new Akun();
@@ -185,23 +191,22 @@ class PenjadwalanServiceTest {
         when(kelasRepository.findByIdWithDetails(102)).thenReturn(Optional.of(kelasJarkom));
         when(kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(102)).thenReturn(List.of(kelompok1));
         when(kuliahRepository.findByKelas_IdKelas(102)).thenReturn(List.of(kuliahRegulerJarkom));
-        when(kuliahRepository.findByDosenIdsWithDetails(anyCollection()))
+        when(kuliahRepository.findByDosenIdsAndSemesterWithDetails(anyCollection(), eq("25261")))
             .thenReturn(List.of(kuliahDosenLain, kuliahRegulerJarkom));
-        when(pengawasUjianRepository.findByTanggalBetweenAndDosenIdsWithDetails(eq(monday), eq(friday), anyCollection()))
-            .thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalBetweenWithDetails(monday, friday))
+        when(presentasiRepository.findBySemesterAndTanggalBetweenWithDetails("25261", monday, friday))
             .thenReturn(Collections.emptyList());
         when(anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(102)).thenReturn(List.of(akAndi));
-        when(pesertaKelasRepository.findByMahasiswaNpmInWithDetails(anyCollection())).thenReturn(List.of(pkAndiAsd));
-        when(kuliahRepository.findByKelasIdsWithDetails(anyCollection())).thenReturn(List.of(kuliahAsdMhs));
-        when(ujianRepository.findByTanggalBetweenAndMatkulBukaIds(eq(monday), eq(friday), anyCollection()))
-            .thenReturn(Collections.emptyList());
+        when(pesertaKelasRepository.findByNpmInAndSemesterWithDetails(anyCollection(), eq("25261"))).thenReturn(List.of(pkAndiAsd));
+        when(kuliahRepository.findByKelasIdsAndSemesterWithDetails(anyCollection(), eq("25261"))).thenReturn(List.of(kuliahAsdMhs));
         when(anggotaKelompokRepository.findByMahasiswaNpmInWithDetails(anyCollection())).thenReturn(List.of(akAndi));
         when(presentasiRepository.findByKelasIdWithDetails(102)).thenReturn(Collections.emptyList());
 
-        MatriksMingguanResponseDTO matrix = penjadwalanService.getMatriksMingguan(102, 1, "REGULER", monday, "1975031501");
+        MatriksMingguanResponseDTO matrix = penjadwalanService.getMatriksMingguan(102, 1, monday, "1975031501");
 
         assertNotNull(matrix);
+        assertEquals("PERKULIAHAN", matrix.jenisPekan());
+        assertEquals("Pekan Perkuliahan", matrix.labelPekan());
+        assertEquals("25261", matrix.semesterAkademik());
         assertEquals(5, matrix.hariList().size());
         assertEquals(11, matrix.barisList().size());
         assertEquals("05 Oktober 2026 - 09 Oktober 2026", matrix.rentangTanggalLabel());
@@ -213,7 +218,7 @@ class PenjadwalanServiceTest {
         assertEquals(2, mon08.rowSpan());
         assertFalse(mon08.skipRender());
         assertEquals("08:00 - 10:00", mon08.labelRentangJam());
-        assertTrue(mon08.deskripsi().contains("Andi"));
+        assertEquals("Andi (Kuliah Algoritma dan Struktur Data)", mon08.deskripsi());
 
         // Row 09:00 - 10:00 (index 2), Monday (index 0) -> skipRender=true
         SelMatriksMingguanDTO mon09 = matrix.barisList().get(2).selList().get(0);
@@ -223,11 +228,13 @@ class PenjadwalanServiceTest {
         SelMatriksMingguanDTO tue10 = matrix.barisList().get(3).selList().get(1);
         assertEquals("BENTROK_DOSEN", tue10.status());
         assertEquals(2, tue10.rowSpan());
+        assertEquals("Mengajar Algoritma dan Struktur Data (Kelas A)", tue10.deskripsi());
 
         // Row 13:00 - 14:00 (index 6), Wednesday (index 2) -> PRIORITAS_KELAS with rowSpan=2
         SelMatriksMingguanDTO wed13 = matrix.barisList().get(6).selList().get(2);
         assertEquals("PRIORITAS_KELAS", wed13.status());
         assertEquals(2, wed13.rowSpan());
+        assertEquals("Jam Reguler Jaringan Komputer", wed13.badgeText());
         assertEquals("Aman, Semua Bisa Hadir", wed13.deskripsi());
     }
 
@@ -246,25 +253,25 @@ class PenjadwalanServiceTest {
         when(kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(102)).thenReturn(List.of(kelompok1));
         when(kelompokRepository.findById(1)).thenReturn(Optional.of(kelompok1));
         when(kuliahRepository.findByKelas_IdKelas(102)).thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByHariAndDosenIdsWithDetails(eq((short) 1), anyCollection()))
+        when(kuliahRepository.findByHariAndDosenIdsAndSemesterWithDetails(eq((short) 1), anyCollection(), eq("25261")))
             .thenReturn(Collections.emptyList());
-        when(pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(eq(monday), anyCollection()))
+        when(pengawasUjianRepository.findBySemesterAndTanggalAndDosenIdsWithDetails(eq("25261"), eq(monday), anyCollection()))
             .thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalWithDetails(monday)).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalWithDetails("25261", monday)).thenReturn(Collections.emptyList());
 
         when(anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(102)).thenReturn(List.of(akAndi));
-        when(pesertaKelasRepository.findByMahasiswaNpmInWithDetails(anyCollection())).thenReturn(List.of(pkAndiAsd));
-        when(kuliahRepository.findByHariAndKelasIdsWithDetails(eq((short) 1), anyCollection()))
+        when(pesertaKelasRepository.findByNpmInAndSemesterWithDetails(anyCollection(), eq("25261"))).thenReturn(List.of(pkAndiAsd));
+        when(kuliahRepository.findByHariAndKelasIdsAndSemesterWithDetails(eq((short) 1), anyCollection(), eq("25261")))
             .thenReturn(List.of(kuliahAsdMhs));
-        when(ujianRepository.findByTanggalAndMatkulBukaIds(eq(monday), anyCollection()))
+        when(ujianRepository.findBySemesterAndTanggalAndMatkulBukaIds(eq("25261"), eq(monday), anyCollection()))
             .thenReturn(Collections.emptyList());
         when(anggotaKelompokRepository.findByMahasiswaNpmInWithDetails(anyCollection())).thenReturn(List.of(akAndi));
-        when(presentasiRepository.findByTanggalAndKelompokIdsWithDetails(eq(monday), anyCollection()))
+        when(presentasiRepository.findBySemesterAndTanggalAndKelompokIdsWithDetails(eq("25261"), eq(monday), anyCollection()))
             .thenReturn(Collections.emptyList());
 
-        when(kuliahRepository.findByHariAndRuanganWithDetails((short) 1, "Ruang 9122")).thenReturn(Collections.emptyList());
-        when(ujianRepository.findByTanggalAndRuanganWithDetails(monday, "Ruang 9122")).thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalAndRuanganWithDetails(monday, "Ruang 9122")).thenReturn(Collections.emptyList());
+        when(kuliahRepository.findByHariAndRuanganAndSemesterWithDetails((short) 1, "Ruang 9122", "25261")).thenReturn(Collections.emptyList());
+        when(ujianRepository.findBySemesterAndTanggalAndRuanganWithDetails("25261", monday, "Ruang 9122")).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalAndRuanganWithDetails("25261", monday, "Ruang 9122")).thenReturn(Collections.emptyList());
         when(presentasiRepository.findByKelasIdWithDetails(102)).thenReturn(Collections.emptyList());
         when(anggotaKelompokRepository.findByKelompok_IdKelompok(1)).thenReturn(List.of(akAndi));
 
@@ -301,13 +308,13 @@ class PenjadwalanServiceTest {
         when(kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(102)).thenReturn(List.of(kelompok1));
         when(kelompokRepository.findById(1)).thenReturn(Optional.of(kelompok1));
         when(kuliahRepository.findByKelas_IdKelas(102)).thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByHariAndDosenIdsWithDetails(eq((short) 1), anyCollection())).thenReturn(Collections.emptyList());
-        when(pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(eq(monday), anyCollection())).thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalWithDetails(monday)).thenReturn(Collections.emptyList());
+        when(kuliahRepository.findByHariAndDosenIdsAndSemesterWithDetails(eq((short) 1), anyCollection(), eq("25261"))).thenReturn(Collections.emptyList());
+        when(pengawasUjianRepository.findBySemesterAndTanggalAndDosenIdsWithDetails(eq("25261"), eq(monday), anyCollection())).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalWithDetails("25261", monday)).thenReturn(Collections.emptyList());
         when(anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(102)).thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByHariAndRuanganWithDetails((short) 1, "Ruang 9122")).thenReturn(Collections.emptyList());
-        when(ujianRepository.findByTanggalAndRuanganWithDetails(monday, "Ruang 9122")).thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalAndRuanganWithDetails(monday, "Ruang 9122")).thenReturn(Collections.emptyList());
+        when(kuliahRepository.findByHariAndRuanganAndSemesterWithDetails((short) 1, "Ruang 9122", "25261")).thenReturn(Collections.emptyList());
+        when(ujianRepository.findBySemesterAndTanggalAndRuanganWithDetails("25261", monday, "Ruang 9122")).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalAndRuanganWithDetails("25261", monday, "Ruang 9122")).thenReturn(Collections.emptyList());
         when(presentasiRepository.findByKelasIdWithDetails(102)).thenReturn(Collections.emptyList());
         when(anggotaKelompokRepository.findByKelompok_IdKelompok(1)).thenReturn(Collections.emptyList());
 
@@ -350,18 +357,14 @@ class PenjadwalanServiceTest {
         when(kelasRepository.findByIdWithDetails(102)).thenReturn(Optional.of(kelasJarkom));
         when(kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(102)).thenReturn(List.of(kelompok1, kelompok2));
         when(kuliahRepository.findByKelas_IdKelas(102)).thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByDosenIdsWithDetails(anyCollection())).thenReturn(Collections.emptyList());
-        when(pengawasUjianRepository.findByTanggalBetweenAndDosenIdsWithDetails(eq(monday), eq(friday), anyCollection()))
-            .thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalBetweenWithDetails(monday, friday))
+        when(kuliahRepository.findByDosenIdsAndSemesterWithDetails(anyCollection(), eq("25261"))).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalBetweenWithDetails("25261", monday, friday))
             .thenReturn(List.of(presKel1));
         when(anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(102)).thenReturn(Collections.emptyList());
-        when(ujianRepository.findByTanggalBetweenAndMatkulBukaIds(eq(monday), eq(friday), anyCollection()))
-            .thenReturn(Collections.emptyList());
         when(presentasiRepository.findByKelasIdWithDetails(102)).thenReturn(List.of(presKel1));
 
         // 1. Matrix for Kelompok 1 (the scheduled group) -> slot 09:00 - 10:00 on Wednesday MUST be TERJADWAL
-        MatriksMingguanResponseDTO matrixKel1 = penjadwalanService.getMatriksMingguan(102, 1, "REGULER", monday, "1975031501");
+        MatriksMingguanResponseDTO matrixKel1 = penjadwalanService.getMatriksMingguan(102, 1, monday, "1975031501");
         assertNotNull(matrixKel1);
         BarisMatriksMingguanDTO row09 = matrixKel1.barisList().get(2); // 09:00 - 10:00 is index 2
         assertEquals("09:00 - 10:00", row09.labelWaktu());
@@ -373,7 +376,7 @@ class PenjadwalanServiceTest {
         assertTrue(wed09Kel1.intervalTerpakai().contains("09:00-09:30"));
 
         // 2. Matrix for 30-min Kelompok 2 when only 09:00-09:30 is booked -> TERSEDIA_SEBAGIAN
-        MatriksMingguanResponseDTO matrixKel2 = penjadwalanService.getMatriksMingguan(102, 2, "REGULER", monday, "1975031501", 30);
+        MatriksMingguanResponseDTO matrixKel2 = penjadwalanService.getMatriksMingguan(102, 2, monday, "1975031501", 30);
         assertNotNull(matrixKel2);
         SelMatriksMingguanDTO wed09Kel2 = matrixKel2.barisList().get(2).selList().get(2);
         assertEquals("TERSEDIA_SEBAGIAN", wed09Kel2.status());
@@ -382,7 +385,7 @@ class PenjadwalanServiceTest {
         assertTrue(wed09Kel2.intervalTerpakai().contains("09:00-09:30"));
 
         // 3. Matrix for 60-min group when 09:00-09:30 is booked -> no 60-min subslot fits -> BENTROK_DOSEN
-        MatriksMingguanResponseDTO matrix60Min = penjadwalanService.getMatriksMingguan(102, 2, "REGULER", monday, "1975031501", 60);
+        MatriksMingguanResponseDTO matrix60Min = penjadwalanService.getMatriksMingguan(102, 2, monday, "1975031501", 60);
         SelMatriksMingguanDTO wed09Kel2Full = matrix60Min.barisList().get(2).selList().get(2);
         assertEquals("BENTROK_DOSEN", wed09Kel2Full.status());
         assertEquals("Dosen Sibuk", wed09Kel2Full.badgeText());
@@ -396,13 +399,13 @@ class PenjadwalanServiceTest {
         when(anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(105)).thenReturn(Collections.emptyList());
         when(presentasiRepository.findByKelasIdWithDetails(105)).thenReturn(Collections.emptyList());
 
-        MatriksMingguanResponseDTO matrixAsd30 = penjadwalanService.getMatriksMingguan(105, 3, "REGULER", monday, "1975031501", 30);
+        MatriksMingguanResponseDTO matrixAsd30 = penjadwalanService.getMatriksMingguan(105, 3, monday, "1975031501", 30);
         SelMatriksMingguanDTO wed09Asd30 = matrixAsd30.barisList().get(2).selList().get(2);
         assertEquals("TERSEDIA_SEBAGIAN", wed09Asd30.status());
         assertTrue(wed09Asd30.intervalTerpakai().contains("09:00-09:30"));
 
         // 5. Cross-course 60-min check & full-hour booked check -> BENTROK_DOSEN
-        MatriksMingguanResponseDTO matrixAsd60 = penjadwalanService.getMatriksMingguan(105, 3, "REGULER", monday, "1975031501", 60);
+        MatriksMingguanResponseDTO matrixAsd60 = penjadwalanService.getMatriksMingguan(105, 3, monday, "1975031501", 60);
         SelMatriksMingguanDTO wed09Asd60 = matrixAsd60.barisList().get(2).selList().get(2);
         assertEquals("BENTROK_DOSEN", wed09Asd60.status());
         assertEquals("Dosen Sibuk", wed09Asd60.badgeText());
@@ -430,13 +433,13 @@ class PenjadwalanServiceTest {
         when(kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(102)).thenReturn(List.of(kelompok1, kelompok2, kelompok3));
         when(kelompokRepository.findById(2)).thenReturn(Optional.of(kelompok2));
         when(kuliahRepository.findByKelas_IdKelas(102)).thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByHariAndDosenIdsWithDetails(eq((short) 3), anyCollection())).thenReturn(Collections.emptyList());
-        when(pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(eq(wednesday), anyCollection())).thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalWithDetails(wednesday)).thenReturn(List.of(presKel1));
+        when(kuliahRepository.findByHariAndDosenIdsAndSemesterWithDetails(eq((short) 3), anyCollection(), eq("25261"))).thenReturn(Collections.emptyList());
+        when(pengawasUjianRepository.findBySemesterAndTanggalAndDosenIdsWithDetails(eq("25261"), eq(wednesday), anyCollection())).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalWithDetails("25261", wednesday)).thenReturn(List.of(presKel1));
         when(anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(102)).thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByHariAndRuanganWithDetails((short) 3, "Lab Komputer 1")).thenReturn(Collections.emptyList());
-        when(ujianRepository.findByTanggalAndRuanganWithDetails(wednesday, "Lab Komputer 1")).thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalAndRuanganWithDetails(wednesday, "Lab Komputer 1")).thenReturn(List.of(presKel1));
+        when(kuliahRepository.findByHariAndRuanganAndSemesterWithDetails((short) 3, "Lab Komputer 1", "25261")).thenReturn(Collections.emptyList());
+        when(ujianRepository.findBySemesterAndTanggalAndRuanganWithDetails("25261", wednesday, "Lab Komputer 1")).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalAndRuanganWithDetails("25261", wednesday, "Lab Komputer 1")).thenReturn(List.of(presKel1));
         when(presentasiRepository.findByKelasIdWithDetails(102)).thenReturn(List.of(presKel1));
         when(anggotaKelompokRepository.findByKelompok_IdKelompok(2)).thenReturn(Collections.emptyList());
         when(presentasiRepository.save(any(Presentasi.class))).thenAnswer(inv -> {
@@ -454,15 +457,11 @@ class PenjadwalanServiceTest {
 
         // Step B: Once both 09:00-09:30 and 09:30-10:00 are booked (even if returned unsorted),
         // Kelompok 3 and another course (ASD) see aggregated BENTROK_DOSEN
-        when(kuliahRepository.findByDosenIdsWithDetails(anyCollection())).thenReturn(Collections.emptyList());
-        when(pengawasUjianRepository.findByTanggalBetweenAndDosenIdsWithDetails(eq(monday), eq(friday), anyCollection()))
-            .thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalBetweenWithDetails(monday, friday))
+        when(kuliahRepository.findByDosenIdsAndSemesterWithDetails(anyCollection(), eq("25261"))).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalBetweenWithDetails("25261", monday, friday))
             .thenReturn(List.of(presKel2, presKel1));
-        when(ujianRepository.findByTanggalBetweenAndMatkulBukaIds(eq(monday), eq(friday), anyCollection()))
-            .thenReturn(Collections.emptyList());
 
-        MatriksMingguanResponseDTO matrixKel3 = penjadwalanService.getMatriksMingguan(102, 3, "REGULER", monday, "1975031501", 30);
+        MatriksMingguanResponseDTO matrixKel3 = penjadwalanService.getMatriksMingguan(102, 3, monday, "1975031501", 30);
         SelMatriksMingguanDTO wed09Kel3 = matrixKel3.barisList().get(2).selList().get(2);
         assertEquals("BENTROK_DOSEN", wed09Kel3.status());
         assertEquals("Dosen Sibuk", wed09Kel3.badgeText());
@@ -477,7 +476,7 @@ class PenjadwalanServiceTest {
         when(anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(105)).thenReturn(Collections.emptyList());
         when(presentasiRepository.findByKelasIdWithDetails(105)).thenReturn(Collections.emptyList());
 
-        MatriksMingguanResponseDTO matrixAsd = penjadwalanService.getMatriksMingguan(105, 10, "REGULER", monday, "1975031501", 30);
+        MatriksMingguanResponseDTO matrixAsd = penjadwalanService.getMatriksMingguan(105, 10, monday, "1975031501", 30);
         SelMatriksMingguanDTO wed09Asd = matrixAsd.barisList().get(2).selList().get(2);
         assertEquals("BENTROK_DOSEN", wed09Asd.status());
         assertEquals("Dosen Sibuk", wed09Asd.badgeText());
@@ -490,10 +489,10 @@ class PenjadwalanServiceTest {
         Presentasi pres15b = new Presentasi(
             102, kelompok2, wednesday, LocalTime.of(9, 15), LocalTime.of(9, 30), "Lab Komputer 1", false, null
         );
-        when(presentasiRepository.findByTanggalBetweenWithDetails(monday, friday))
+        when(presentasiRepository.findBySemesterAndTanggalBetweenWithDetails("25261", monday, friday))
             .thenReturn(List.of(pres15b, pres15a));
 
-        MatriksMingguanResponseDTO matrixPartialMulti = penjadwalanService.getMatriksMingguan(102, 3, "REGULER", monday, "1975031501", 30);
+        MatriksMingguanResponseDTO matrixPartialMulti = penjadwalanService.getMatriksMingguan(102, 3, monday, "1975031501", 30);
         SelMatriksMingguanDTO wed09PartialMulti = matrixPartialMulti.barisList().get(2).selList().get(2);
         assertEquals("TERSEDIA_SEBAGIAN", wed09PartialMulti.status());
         assertEquals("Kosong (09.30 - 10.00)", wed09PartialMulti.badgeText());
@@ -511,19 +510,15 @@ class PenjadwalanServiceTest {
         when(anggotaKelompokRepository.findByKelasIdWithMahasiswaAndKelompok(102)).thenReturn(Collections.emptyList());
         when(presentasiRepository.findByKelasIdWithDetails(102)).thenReturn(Collections.emptyList());
         when(kuliahRepository.findByKelas_IdKelas(102)).thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByDosenIdsWithDetails(anyCollection())).thenReturn(Collections.emptyList());
-        when(pengawasUjianRepository.findByTanggalBetweenAndDosenIdsWithDetails(eq(monday), eq(monday.plusDays(4)), anyCollection()))
+        when(kuliahRepository.findByDosenIdsAndSemesterWithDetails(anyCollection(), eq("25261"))).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalBetweenWithDetails("25261", monday, monday.plusDays(4)))
             .thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalBetweenWithDetails(monday, monday.plusDays(4)))
-            .thenReturn(Collections.emptyList());
-        when(ujianRepository.findByTanggalBetweenAndMatkulBukaIds(eq(monday), eq(monday.plusDays(4)), anyCollection()))
-            .thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByHariAndDosenIdsWithDetails(eq((short) 1), anyCollection())).thenReturn(Collections.emptyList());
-        when(pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(eq(monday), anyCollection())).thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalWithDetails(monday)).thenReturn(Collections.emptyList());
-        when(kuliahRepository.findByHariAndRuanganWithDetails((short) 1, "Ruang 9122")).thenReturn(Collections.emptyList());
-        when(ujianRepository.findByTanggalAndRuanganWithDetails(monday, "Ruang 9122")).thenReturn(Collections.emptyList());
-        when(presentasiRepository.findByTanggalAndRuanganWithDetails(monday, "Ruang 9122")).thenReturn(Collections.emptyList());
+        when(kuliahRepository.findByHariAndDosenIdsAndSemesterWithDetails(eq((short) 1), anyCollection(), eq("25261"))).thenReturn(Collections.emptyList());
+        when(pengawasUjianRepository.findBySemesterAndTanggalAndDosenIdsWithDetails(eq("25261"), eq(monday), anyCollection())).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalWithDetails("25261", monday)).thenReturn(Collections.emptyList());
+        when(kuliahRepository.findByHariAndRuanganAndSemesterWithDetails((short) 1, "Ruang 9122", "25261")).thenReturn(Collections.emptyList());
+        when(ujianRepository.findBySemesterAndTanggalAndRuanganWithDetails("25261", monday, "Ruang 9122")).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterAndTanggalAndRuanganWithDetails("25261", monday, "Ruang 9122")).thenReturn(Collections.emptyList());
         when(anggotaKelompokRepository.findByKelompok_IdKelompok(9)).thenReturn(Collections.emptyList());
         when(presentasiRepository.save(any(Presentasi.class))).thenAnswer(inv -> {
             Presentasi p = inv.getArgument(0);
@@ -535,7 +530,7 @@ class PenjadwalanServiceTest {
         assertEquals(1, groups.size());
         assertEquals(45, groups.get(0).durasiMenit());
 
-        MatriksMingguanResponseDTO matrix = penjadwalanService.getMatriksMingguan(102, 9, "REGULER", monday, "1975031501");
+        MatriksMingguanResponseDTO matrix = penjadwalanService.getMatriksMingguan(102, 9, monday, "1975031501");
         assertEquals(45, matrix.durasiMenit());
 
         CekBentrokResponseDTO check = penjadwalanService.cekBentrok(new CekBentrokRequestDTO(
@@ -607,9 +602,9 @@ class PenjadwalanServiceTest {
         LocalDate monday = LocalDate.of(2026, 10, 5);
 
         DosenException tanpaKelas = assertThrows(DosenException.class, () ->
-            penjadwalanService.getMatriksMingguan(null, null, "REGULER", monday, "1975031501"));
+            penjadwalanService.getMatriksMingguan(null, null, monday, "1975031501"));
         DosenException tidakAda = assertThrows(DosenException.class, () ->
-            penjadwalanService.getMatriksMingguan(999, null, "REGULER", monday, "1975031501"));
+            penjadwalanService.getMatriksMingguan(999, null, monday, "1975031501"));
 
         assertEquals(HttpStatus.BAD_REQUEST, tanpaKelas.getStatus());
         assertEquals(HttpStatus.NOT_FOUND, tidakAda.getStatus());
@@ -620,7 +615,7 @@ class PenjadwalanServiceTest {
         LocalDate monday = LocalDate.of(2026, 10, 5);
         when(kelasRepository.findByIdWithDetails(102)).thenReturn(Optional.of(kelasJarkom));
 
-        MatriksMingguanResponseDTO matrix = penjadwalanService.getMatriksMingguan(102, null, "REGULER", monday, "1975031501");
+        MatriksMingguanResponseDTO matrix = penjadwalanService.getMatriksMingguan(102, null, monday, "1975031501");
 
         assertNull(matrix.idKelompok());
         assertEquals(0, matrix.noKelompok());
@@ -632,22 +627,88 @@ class PenjadwalanServiceTest {
     }
 
     @Test
-    void testExamWeekOpensOnTheEarliestExamOfTheClassSemester() {
-        Ujian utsPertama = new Ujian(1, mkbJarkom, "UTS", LocalDate.of(2026, 10, 21),
-            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9013");
-        Ujian utsKedua = new Ujian(2, mkbJarkom, "UTS", LocalDate.of(2026, 10, 27),
-            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9013");
-        Ujian uas = new Ujian(3, mkbJarkom, "UAS", LocalDate.of(2026, 12, 9),
-            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9013");
+    void testTwoWeekExamAutoDetectionSuppressesLecturesAndLoadsExactDateExams() {
+        LocalDate utsWeek1Mon = LocalDate.of(2026, 10, 19);
+        LocalDate utsWeek1Fri = LocalDate.of(2026, 10, 23);
+        LocalDate utsWeek2Mon = LocalDate.of(2026, 10, 26);
+        LocalDate utsWeek2Fri = LocalDate.of(2026, 10, 30);
+
+        Ujian utsAsdWeek1 = new Ujian(1, mkbAsd, "UTS", LocalDate.of(2026, 10, 20),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9012");
+        Ujian utsJarkomWeek2 = new Ujian(2, mkbJarkom, "UTS", LocalDate.of(2026, 10, 28),
+            LocalTime.of(10, 0), LocalTime.of(12, 0), "Ruang 9013");
+
         when(kelasRepository.findByIdWithDetails(102)).thenReturn(Optional.of(kelasJarkom));
-        when(ujianRepository.findBySemesterWithDetails("25261")).thenReturn(List.of(utsKedua, uas, utsPertama));
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of("25261"));
+        when(ujianRepository.findRentangTanggalUjianBySemester("25261")).thenReturn(List.of(
+            new Object[]{"UTS", LocalDate.of(2026, 10, 20), LocalDate.of(2026, 10, 28)},
+            new Object[]{"UAS", LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 16)}
+        ));
+        when(pengawasUjianRepository.findBySemesterAndTanggalBetweenAndDosenIdsWithDetails(
+            eq("25261"), eq(utsWeek1Mon), eq(utsWeek1Fri), anyCollection()))
+            .thenReturn(List.of(new PengawasUjian(utsAsdWeek1, dosenBudi)));
+        when(pengawasUjianRepository.findBySemesterAndTanggalBetweenAndDosenIdsWithDetails(
+            eq("25261"), eq(utsWeek2Mon), eq(utsWeek2Fri), anyCollection()))
+            .thenReturn(Collections.emptyList());
+        when(ujianRepository.findBySemesterAndTanggalBetweenAndMatkulBukaIds(
+            eq("25261"), eq(utsWeek1Mon), eq(utsWeek1Fri), anyCollection()))
+            .thenReturn(Collections.emptyList());
+        when(ujianRepository.findBySemesterAndTanggalBetweenAndMatkulBukaIds(
+            eq("25261"), eq(utsWeek2Mon), eq(utsWeek2Fri), anyCollection()))
+            .thenReturn(List.of(utsJarkomWeek2));
 
-        MatriksMingguanResponseDTO uts = penjadwalanService.getMatriksMingguan(102, null, "UTS", null, "1975031501");
-        MatriksMingguanResponseDTO diminta = penjadwalanService.getMatriksMingguan(
-            102, null, "UTS", LocalDate.of(2026, 11, 4), "1975031501");
+        MatriksMingguanResponseDTO w1 = penjadwalanService.getMatriksMingguan(102, null, utsWeek1Mon, "1975031501");
+        MatriksMingguanResponseDTO w2 = penjadwalanService.getMatriksMingguan(102, null, utsWeek2Mon, "1975031501");
 
-        assertEquals("2026-10-19", uts.tanggalMulai());
-        assertEquals("2026-11-02", diminta.tanggalMulai());
+        assertEquals("UTS", w1.jenisPekan());
+        assertEquals("Pekan UTS \u00B7 Minggu 1", w1.labelPekan());
+        assertNotNull(w1.perkuliahanStartDate());
+        assertEquals("2026-10-19", w1.utsStartDate());
+        assertEquals("2026-12-07", w1.uasStartDate());
+        assertEquals("BENTROK_DOSEN", w1.barisList().get(1).selList().get(1).status());
+        assertEquals("Mengawas Ujian Algoritma dan Struktur Data", w1.barisList().get(1).selList().get(1).deskripsi());
+
+        assertEquals("UTS", w2.jenisPekan());
+        assertEquals("Pekan UTS \u00B7 Minggu 2", w2.labelPekan());
+        assertEquals("PRIORITAS_KELAS", w2.barisList().get(3).selList().get(2).status());
+        assertEquals("Jadwal Ujian Jaringan Komputer", w2.barisList().get(3).selList().get(2).badgeText());
+
+        // Kuliah rutin tidak pernah dipanggil selama pekan UTS Minggu 1 maupun Minggu 2.
+        verify(kuliahRepository, never()).findByDosenIdsAndSemesterWithDetails(anyCollection(), eq("25261"));
+        verify(kuliahRepository, never()).findByKelasIdsAndSemesterWithDetails(anyCollection(), eq("25261"));
+    }
+
+    @Test
+    void testSemesterContextOrdersDescAndPastSemesterIsReadOnly() {
+        when(mataKuliahBukaRepository.findDistinctSemester()).thenReturn(List.of("25261", "26271"));
+
+        SemesterPenjadwalanContextDTO defaultCtx = penjadwalanService.getSemesterContext(null);
+        assertEquals("26271", defaultCtx.semesterKode());
+        assertEquals("2026/2027 - Ganjil", defaultCtx.semesterLabel());
+        assertTrue(defaultCtx.isSemesterTerbaru());
+        assertFalse(defaultCtx.readOnly());
+        assertEquals(List.of("26271", "25261"), defaultCtx.daftarSemester().stream().map(s -> s.kode()).toList());
+
+        SemesterPenjadwalanContextDTO oldCtx = penjadwalanService.getSemesterContext("25261");
+        assertEquals("25261", oldCtx.semesterKode());
+        assertFalse(oldCtx.isSemesterTerbaru());
+        assertTrue(oldCtx.readOnly());
+
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of("26271"));
+        when(kelompokRepository.findById(1)).thenReturn(Optional.of(kelompok1));
+
+        DosenException saveEx = assertThrows(DosenException.class, () -> penjadwalanService.simpanPresentasi(
+            new SimpanPresentasiRequestDTO(102, 1, "Ruang 9122", null, "2026-10-05", "08:00", null, 30, null, false, "1975031501")
+        ));
+        assertEquals(HttpStatus.BAD_REQUEST, saveEx.getStatus());
+
+        Presentasi presLama = new Presentasi(
+            7, kelompok1, LocalDate.of(2026, 10, 5), LocalTime.of(8, 0), LocalTime.of(8, 30), "Ruang 9122", false, null
+        );
+        when(presentasiRepository.findById(7)).thenReturn(Optional.of(presLama));
+        DosenException delEx = assertThrows(DosenException.class, () -> penjadwalanService.hapusPresentasi(7));
+        assertEquals(HttpStatus.BAD_REQUEST, delEx.getStatus());
+        verify(presentasiRepository, never()).deleteById(7);
     }
 
     @Test
@@ -703,8 +764,12 @@ class PenjadwalanServiceTest {
 
     @Test
     void testHapusPresentasiOnlyDeletesExistingRows() {
-        when(presentasiRepository.existsById(7)).thenReturn(true);
-        when(presentasiRepository.existsById(8)).thenReturn(false);
+        Presentasi pres = new Presentasi(
+            7, kelompok1, LocalDate.of(2026, 10, 5), LocalTime.of(8, 0), LocalTime.of(8, 30), "Ruang 9122", false, null
+        );
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of("25261"));
+        when(presentasiRepository.findById(7)).thenReturn(Optional.of(pres));
+        when(presentasiRepository.findById(8)).thenReturn(Optional.empty());
 
         penjadwalanService.hapusPresentasi(7);
         penjadwalanService.hapusPresentasi(8);

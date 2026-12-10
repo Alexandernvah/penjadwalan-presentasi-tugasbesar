@@ -130,19 +130,11 @@
             </div>
           </div>
 
-          <div class="jp-segmented" role="group" aria-label="Filter jenis jadwal">
-            <button type="button" class="jp-segmented-btn active is-active" data-filter="SEMUA" aria-pressed="true">
-              <span>Semua</span>
-              <span id="filter-count-semua" class="jp-segmented-count">(0)</span>
-            </button>
-            <button type="button" class="jp-segmented-btn" data-filter="UJIAN" aria-pressed="false">
-              <span>Ujian</span>
-              <span id="filter-count-ujian" class="jp-segmented-count">(0)</span>
-            </button>
-            <button type="button" class="jp-segmented-btn" data-filter="PRESENTASI" aria-pressed="false">
-              <span>Presentasi</span>
-              <span id="filter-count-presentasi" class="jp-segmented-count">(0)</span>
-            </button>
+          <div class="dosen-semester-control">
+            <label for="select-semester-jp" class="dosen-semester-label">Semester</label>
+            <select id="select-semester-jp" class="dosen-semester-select" autocomplete="off">
+              <option value="">Memuat semester...</option>
+            </select>
           </div>
         </section>
 
@@ -189,6 +181,23 @@
             </div>
           </article>
         </section>
+
+        <div class="jp-filter-bar">
+          <div class="jp-segmented" role="group" aria-label="Filter jenis jadwal">
+            <button type="button" class="jp-segmented-btn active is-active" data-filter="SEMUA" aria-pressed="true">
+              <span>Semua</span>
+              <span id="filter-count-semua" class="jp-segmented-count">(0)</span>
+            </button>
+            <button type="button" class="jp-segmented-btn" data-filter="UJIAN" aria-pressed="false">
+              <span>Ujian</span>
+              <span id="filter-count-ujian" class="jp-segmented-count">(0)</span>
+            </button>
+            <button type="button" class="jp-segmented-btn" data-filter="PRESENTASI" aria-pressed="false">
+              <span>Presentasi</span>
+              <span id="filter-count-presentasi" class="jp-segmented-count">(0)</span>
+            </button>
+          </div>
+        </div>
 
         <div id="jp-error-banner" class="dosen-feedback-banner banner-danger hidden" role="alert">
           <div class="dosen-feedback-banner-content">

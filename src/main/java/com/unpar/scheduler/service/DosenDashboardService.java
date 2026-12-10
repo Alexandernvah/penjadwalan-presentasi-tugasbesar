@@ -39,6 +39,10 @@ public class DosenDashboardService {
     }
 
     public DosenDashboardSummaryDTO getDashboardSummary(String nidn) {
+        return getDashboardSummary(nidn, null);
+    }
+
+    public DosenDashboardSummaryDTO getDashboardSummary(String nidn, String requestedSemester) {
         if (nidn == null || nidn.isBlank()) {
             throw DosenException.badRequest("Identitas dosen tidak ditemukan. Silakan login ulang.");
         }
@@ -47,7 +51,9 @@ public class DosenDashboardService {
             .orElseThrow(() -> DosenException.notFound("Data dosen dengan NIDN " + targetNidn + " tidak ditemukan."));
 
         String email = dosen.getAkun() != null ? dosen.getAkun().getEmail() : null;
-        Optional<String> activeSemester = resolveActiveSemesterCode();
+        Optional<String> activeSemester = (requestedSemester != null && !requestedSemester.isBlank())
+            ? Optional.of(requestedSemester.trim())
+            : resolveActiveSemesterCode();
         if (activeSemester.isEmpty()) {
             return new DosenDashboardSummaryDTO(
                 dosen.getNomorIndukDosen(), dosen.getNama(), email, formatSemesterLabel(null), List.of()

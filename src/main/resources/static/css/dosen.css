@@ -783,8 +783,14 @@
   transition: background-color 0.2s ease, transform 0.1s ease;
 }
 
-.dosen-btn-primary:hover {
+.dosen-btn-primary:hover:not(:disabled) {
   background-color: #1e40af;
+}
+
+.dosen-btn-primary:disabled {
+  background-color: #94a3b8;
+  cursor: not-allowed;
+  opacity: 0.7;
 }
 
 .dosen-btn-secondary {
@@ -872,9 +878,14 @@
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 
-.dosen-card-action-btn:hover {
+.dosen-card-action-btn:hover:not(:disabled) {
   color: #0f172a;
   background-color: #f1f5f9;
+}
+
+.dosen-card-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .dosen-kelompok-card-divider {
@@ -1760,12 +1771,79 @@
   justify-content: flex-end;
 }
 
-.jadwal-mode-tabs-wrapper {
+.dosen-page-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.dosen-page-header-row .dosen-welcome-section {
+  margin-bottom: 0;
+}
+
+.dosen-semester-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.dosen-semester-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.dosen-semester-select {
+  width: auto;
+  min-width: 215px;
+  height: 40px;
+  padding: 0 36px 0 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.dosen-semester-select:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-color: #2563eb;
+}
+
+.dosen-readonly-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 11px 16px;
+  margin-bottom: 1rem;
+  border-radius: 8px;
+  background-color: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.dosen-readonly-banner svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.jadwal-period-tabs-wrapper {
   display: flex;
   justify-content: center;
 }
 
-.jadwal-mode-tabs {
+.jadwal-period-tabs {
   display: inline-flex;
   align-items: center;
   background-color: #f1f5f9;
@@ -1776,7 +1854,7 @@
   flex-wrap: wrap;
 }
 
-.jadwal-mode-tab {
+.jadwal-period-tab {
   border: none;
   background: transparent;
   color: #475569;
@@ -1788,14 +1866,312 @@
   transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.jadwal-mode-tab:hover {
+.jadwal-period-tab:hover:not(:disabled) {
   color: #0f172a;
 }
 
-.jadwal-mode-tab.active {
+.jadwal-period-tab:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.jadwal-period-tab.active {
   background-color: #2563eb;
   color: #ffffff;
   box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
+}
+
+.jadwal-period-tab:disabled {
+  color: #94a3b8;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.jadwal-week-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 0.825rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  border: 1px solid transparent;
+}
+
+.jadwal-week-status-badge.status-perkuliahan {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.jadwal-week-status-badge.status-uts {
+  background-color: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.jadwal-week-status-badge.status-uas {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.jadwal-jump-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.jadwal-date-input {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background-color: #ffffff;
+  color: #0f172a;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.jadwal-date-input:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-color: #2563eb;
+}
+
+.btn-week-jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background-color: #ffffff;
+  color: #334155;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-week-jump:hover {
+  background-color: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.btn-week-jump:focus-visible,
+.btn-week-nav:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.btn-week-jump.is-exam-jump {
+  border-color: #f59e0b;
+  color: #92400e;
+  background-color: #fffbeb;
+}
+
+.btn-week-jump.is-exam-jump:hover {
+  background-color: #fef3c7;
+  border-color: #d97706;
+}
+
+.jadwal-weekly-table.is-readonly td {
+  cursor: default;
+}
+
+.dosen-btn-cancel-subtle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Single date-driven weekly calendar (Jadwal Pribadi Dosen & Lihat Jadwal Mahasiswa) */
+.cal-week-section {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px 22px;
+  margin-bottom: 1.5rem;
+}
+
+.cal-week-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.cal-week-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.cal-week-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cal-week-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.cal-week-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.cal-day-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 180px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.cal-day-head {
+  padding: 10px 12px;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cal-day-name {
+  font-size: 0.825rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cal-day-date {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.cal-day-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.cal-day-empty {
+  margin: auto 0;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #64748b;
+  padding: 16px 6px;
+}
+
+.cal-event-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  font-family: inherit;
+}
+
+.cal-event-card.cal-event-kuliah {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e3a8a;
+}
+
+.cal-event-card.cal-event-ujian {
+  background-color: #fffbeb;
+  border-color: #fcd34d;
+  color: #78350f;
+}
+
+.cal-event-card.cal-event-ujian-uas {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+  color: #7f1d1d;
+}
+
+.cal-event-card.cal-event-presentasi {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cal-event-card.cal-event-presentasi:hover {
+  background-color: #d1fae5;
+  border-color: #6ee7b7;
+}
+
+.cal-event-card.cal-event-presentasi:focus-visible {
+  outline: 2px solid #059669;
+  outline-offset: 2px;
+}
+
+.cal-event-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.cal-event-tag {
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.cal-event-time {
+  white-space: nowrap;
+}
+
+.cal-event-title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.cal-event-meta {
+  font-size: 0.75rem;
+  color: #475569;
+  line-height: 1.3;
+}
+
+.cal-week-loading {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 28px 16px;
+  font-size: 0.875rem;
+  color: #475569;
 }
 
 .jadwal-legend-bar {
@@ -1956,6 +2332,7 @@
 
 .jadwal-cell-box {
   width: 100%;
+  max-width: 100%;
   height: 100%;
   min-height: 52px;
   padding: 8px 10px;
@@ -1966,6 +2343,7 @@
   text-align: center;
   gap: 5px;
   box-sizing: border-box;
+  overflow-wrap: break-word;
   transition: filter 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -2007,11 +2385,15 @@ td.cell-state-prioritas:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  max-width: 100%;
   padding: 3px 9px;
-  border-radius: 9999px;
+  border-radius: 12px;
   font-size: 0.7rem;
   font-weight: 700;
   line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: break-word;
 }
 
 .cell-pill-badge.pill-blue {
@@ -2035,10 +2417,12 @@ td.cell-state-prioritas:hover {
 }
 
 .cell-subtext-prioritas {
+  max-width: 100%;
   font-size: 0.74rem;
   font-weight: 700;
   color: #1e3a8a;
   line-height: 1.25;
+  overflow-wrap: break-word;
 }
 
 td.cell-state-bentrok-mhs {
@@ -2051,10 +2435,12 @@ td.cell-state-bentrok-mhs:hover {
 }
 
 .cell-subtext-bentrok-mhs {
+  max-width: 100%;
   font-size: 0.74rem;
   font-weight: 700;
   color: #7f1d1d;
   line-height: 1.3;
+  overflow-wrap: break-word;
 }
 
 td.cell-state-bentrok-dosen {
@@ -2066,11 +2452,13 @@ td.cell-state-bentrok-dosen {
   display: flex;
   flex-direction: column;
   align-items: center;
+  max-width: 100%;
   gap: 2px;
   font-size: 0.74rem;
   font-weight: 700;
   color: #713f12;
   line-height: 1.35;
+  overflow-wrap: break-word;
 }
 
 .cell-bentrok-dosen-group {
@@ -2102,10 +2490,12 @@ td.cell-state-terjadwal:hover {
   display: flex;
   flex-direction: column;
   align-items: center;
+  max-width: 100%;
   gap: 2px;
   font-size: 0.74rem;
   color: #312e81;
   line-height: 1.35;
+  overflow-wrap: break-word;
 }
 
 .cell-terjadwal-group {
@@ -2307,6 +2697,12 @@ td.cell-state-tersedia-sebagian:hover {
   height: 16px;
 }
 
+@media (max-width: 1024px) {
+  .cal-week-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 768px) {
   .dosen-penjadwalan-filter-2col {
     grid-template-columns: 1fr;
@@ -2314,8 +2710,17 @@ td.cell-state-tersedia-sebagian:hover {
   .dosen-group-info-card {
     padding: 18px 20px;
   }
-  .jadwal-week-navbar {
+  .jadwal-week-navbar,
+  .cal-week-nav-row {
     flex-direction: column;
+    align-items: stretch;
+  }
+  .cal-week-grid {
+    grid-template-columns: 1fr;
+  }
+  .dosen-semester-control,
+  .dosen-semester-select {
+    width: 100%;
   }
 }
 
@@ -2346,6 +2751,8 @@ td.cell-state-tersedia-sebagian:hover {
 .jp-segmented {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 4px;
   padding: 4px;
   background-color: #ffffff;
@@ -2407,7 +2814,13 @@ td.cell-state-tersedia-sebagian:hover {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
+}
+
+.jp-filter-bar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 1.5rem;
 }
 
 .jp-summary-card {
@@ -4228,11 +4641,20 @@ td.cell-state-tersedia-sebagian:hover {
   box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
 }
 
-.jm-btn-select:hover {
+.jm-btn-select:hover:not(:disabled) {
   background-color: #1d4ed8;
   border-color: #1d4ed8;
   transform: translateY(-1px);
   box-shadow: 0 4px 10px -2px rgba(37, 99, 235, 0.28);
+}
+
+.jm-btn-select:disabled {
+  color: #ffffff;
+  background-color: #94a3b8;
+  border-color: #94a3b8;
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 0.75;
 }
 
 .jm-btn-selected {
@@ -4255,9 +4677,17 @@ td.cell-state-tersedia-sebagian:hover {
   border: 1px solid #fecaca;
 }
 
-.jm-btn-cancel:hover {
+.jm-btn-cancel:hover:not(:disabled) {
   background-color: #fef2f2;
   border-color: #fca5a5;
+}
+
+.jm-btn-cancel:disabled {
+  color: #94a3b8;
+  background-color: #f8fafc;
+  border-color: #e2e8f0;
+  cursor: not-allowed;
+  opacity: 0.75;
 }
 
 .jm-btn-select:focus-visible,

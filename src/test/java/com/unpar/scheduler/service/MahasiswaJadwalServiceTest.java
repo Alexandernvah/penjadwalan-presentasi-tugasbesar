@@ -7,16 +7,20 @@ import com.unpar.scheduler.model.entity.AnggotaKelompok;
 import com.unpar.scheduler.model.entity.Dosen;
 import com.unpar.scheduler.model.entity.Kelas;
 import com.unpar.scheduler.model.entity.Kelompok;
+import com.unpar.scheduler.model.entity.Kuliah;
 import com.unpar.scheduler.model.entity.Mahasiswa;
 import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.model.entity.MataKuliahBuka;
 import com.unpar.scheduler.model.entity.PesertaKelas;
 import com.unpar.scheduler.model.entity.Presentasi;
+import com.unpar.scheduler.model.entity.Ujian;
 import com.unpar.scheduler.repository.AnggotaKelompokRepository;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.KuliahRepository;
+import com.unpar.scheduler.repository.MataKuliahBukaRepository;
 import com.unpar.scheduler.repository.PesertaKelasRepository;
 import com.unpar.scheduler.repository.PresentasiRepository;
+import com.unpar.scheduler.repository.UjianRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,9 +33,15 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -52,6 +62,10 @@ class MahasiswaJadwalServiceTest {
     private AnggotaKelompokRepository anggotaKelompokRepository;
     @Mock
     private KuliahRepository kuliahRepository;
+    @Mock
+    private MataKuliahBukaRepository mataKuliahBukaRepository;
+    @Mock
+    private UjianRepository ujianRepository;
 
     private MahasiswaJadwalService service;
     private Mahasiswa currentStudent;
@@ -69,7 +83,10 @@ class MahasiswaJadwalServiceTest {
             pesertaKelasRepository,
             presentasiRepository,
             anggotaKelompokRepository,
-            new NamaDosenPengajarResolver(kuliahRepository)
+            new NamaDosenPengajarResolver(kuliahRepository),
+            mataKuliahBukaRepository,
+            kuliahRepository,
+            ujianRepository
         );
 
         currentStudent = new Mahasiswa(NPM, "Dimas Pratama", new Akun());
@@ -181,5 +198,87 @@ class MahasiswaJadwalServiceTest {
         assertEquals("NOVEMBER 2026", third.bulanTahunLabel());
         assertNull(third.topik());
         assertNull(third.ruangan());
+    }
+
+    @Test
+    void twoWeekExamWindowSkipsKuliahAndLoadsEnrolledExamsAndPresentations() {
+        LocalDate utsW1Mon = LocalDate.of(2026, 10, 19);
+        LocalDate utsW1Fri = LocalDate.of(2026, 10, 23);
+        LocalDate utsW2Mon = LocalDate.of(2026, 10, 26);
+        LocalDate utsW2Fri = LocalDate.of(2026, 10, 30);
+
+        when(mataKuliahBukaRepository.findDistinctSemester()).thenReturn(List.of("26271", "25261"));
+        when(pesertaKelasRepository.findByNpmAndSemesterWithDetails(NPM, "26271")).thenReturn(List.of(
+            new PesertaKelas(1, currentStudent, kelasAlgoritma),
+            new PesertaKelas(2, currentStudent, kelasJaringan)
+        ));
+        when(ujianRepository.findRentangTanggalUjianBySemester("26271")).thenReturn(List.<Object[]>of(
+            new Object[]{"UTS", LocalDate.of(2026, 10, 19), LocalDate.of(2026, 10, 28)}
+        ));
+        Ujian utsAsd = new Ujian(
+            1, kelasAlgoritma.getMataKuliahBuka(), "UTS", LocalDate.of(2026, 10, 20),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9012"
+        );
+        Ujian utsJarkom = new Ujian(
+            2, kelasJaringan.getMataKuliahBuka(), "UTS", LocalDate.of(2026, 10, 28),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9013"
+        );
+        when(ujianRepository.findBySemesterAndTanggalBetweenForMahasiswaNpm("26271", utsW1Mon, utsW1Fri, NPM))
+            .thenReturn(List.of(utsAsd));
+        when(ujianRepository.findBySemesterAndTanggalBetweenForMahasiswaNpm("26271", utsW2Mon, utsW2Fri, NPM))
+            .thenReturn(List.of(utsJarkom));
+        when(presentasiRepository.findBySemesterAndTanggalBetweenAndMahasiswaNpm("26271", utsW1Mon, utsW1Fri, NPM))
+            .thenReturn(List.of());
+        when(presentasiRepository.findBySemesterAndTanggalBetweenAndMahasiswaNpm("26271", utsW2Mon, utsW2Fri, NPM))
+            .thenReturn(List.of());
+        when(presentasiRepository.findByMahasiswaNpmAndSemester(NPM, "26271")).thenReturn(List.of());
+
+        MahasiswaJadwalResponseDTO w1 = service.getJadwal(currentStudent, null, utsW1Mon, HARI_INI);
+        MahasiswaJadwalResponseDTO w2 = service.getJadwal(currentStudent, null, utsW2Mon, HARI_INI);
+
+        assertEquals("26271", w2.semesterKode());
+        assertTrue(w2.isSemesterTerbaru());
+        assertEquals(List.of("26271", "25261"), w2.daftarSemester().stream().map(s -> s.kode()).toList());
+        assertEquals("UTS", w1.kalenderPekanan().jenisPekan());
+        assertEquals("Pekan UTS \u00B7 Minggu 1", w1.kalenderPekanan().labelPekan());
+        assertEquals("UTS", w2.kalenderPekanan().jenisPekan());
+        assertEquals("Pekan UTS \u00B7 Minggu 2", w2.kalenderPekanan().labelPekan());
+        assertEquals(1, w2.kalenderPekanan().agendaList().size());
+        assertEquals("UJIAN", w2.kalenderPekanan().agendaList().get(0).kategori());
+
+        verify(kuliahRepository, never()).findByKelasIdsAndSemesterWithDetails(anyCollection(), eq("26271"));
+    }
+
+    @Test
+    void normalWeekShowsEnrolledLecturesScopedStrictlyToSelectedSemester() {
+        LocalDate normalMon = LocalDate.of(2026, 10, 5);
+        LocalDate normalFri = LocalDate.of(2026, 10, 9);
+        Dosen dosenBudi = new Dosen("1975031501", "Dr. Budi Santoso", new Akun());
+        Kuliah kulAsd = new Kuliah(
+            1, kelasAlgoritma, dosenBudi, (short) 1,
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Lab Komputer 1", "KULIAH"
+        );
+
+        when(mataKuliahBukaRepository.findDistinctSemester()).thenReturn(List.of("26271", "25261"));
+        when(pesertaKelasRepository.findByNpmAndSemesterWithDetails(NPM, "25261")).thenReturn(List.of(
+            new PesertaKelas(1, currentStudent, kelasAlgoritma)
+        ));
+        when(ujianRepository.findRentangTanggalUjianBySemester("25261")).thenReturn(List.of());
+        when(kuliahRepository.findByKelasIdsAndSemesterWithDetails(List.of(101), "25261"))
+            .thenReturn(List.of(kulAsd));
+        when(presentasiRepository.findBySemesterAndTanggalBetweenAndMahasiswaNpm("25261", normalMon, normalFri, NPM))
+            .thenReturn(List.of());
+        when(presentasiRepository.findByMahasiswaNpmAndSemester(NPM, "25261")).thenReturn(List.of());
+
+        MahasiswaJadwalResponseDTO res = service.getJadwal(currentStudent, "25261", normalMon, HARI_INI);
+
+        assertEquals("25261", res.semesterKode());
+        assertFalse(res.isSemesterTerbaru());
+        assertEquals("PERKULIAHAN", res.kalenderPekanan().jenisPekan());
+        assertEquals("Pekan Perkuliahan", res.kalenderPekanan().labelPekan());
+        assertEquals(1, res.kalenderPekanan().agendaList().size());
+        assertEquals("KULIAH", res.kalenderPekanan().agendaList().get(0).kategori());
+        assertEquals("2026-10-05", res.kalenderPekanan().agendaList().get(0).tanggal());
+        verify(ujianRepository, never()).findBySemesterAndTanggalBetweenForMahasiswaNpm(any(), any(), any(), any());
     }
 }

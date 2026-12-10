@@ -1,23 +1,31 @@
 package com.unpar.scheduler.service;
 
+import com.unpar.scheduler.dto.kalender.SemesterOptionDTO;
 import com.unpar.scheduler.dto.kelompok.AnggotaItemDTO;
 import com.unpar.scheduler.dto.kelompok.BatchCreateKelompokRequestDTO;
 import com.unpar.scheduler.dto.kelompok.CreateKelompokRequestDTO;
+import com.unpar.scheduler.dto.kelompok.KelasOptionKelompokDTO;
 import com.unpar.scheduler.dto.kelompok.KelompokDetailDTO;
+import com.unpar.scheduler.dto.kelompok.KelompokPageResponseDTO;
 import com.unpar.scheduler.dto.kelompok.UpdateKelompokRequestDTO;
 import com.unpar.scheduler.model.entity.AnggotaKelompok;
 import com.unpar.scheduler.model.entity.Kelas;
 import com.unpar.scheduler.model.entity.Kelompok;
+import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.repository.AnggotaKelompokRepository;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.KelompokRepository;
+import com.unpar.scheduler.repository.MataKuliahBukaRepository;
 import com.unpar.scheduler.repository.PresentasiRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 @Transactional
@@ -26,18 +34,77 @@ public class KelompokService {
     private final KelompokRepository kelompokRepository;
     private final AnggotaKelompokRepository anggotaKelompokRepository;
     private final KelasRepository kelasRepository;
+    private final MataKuliahBukaRepository mataKuliahBukaRepository;
     private final PresentasiRepository presentasiRepository;
 
     public KelompokService(
         KelompokRepository kelompokRepository,
         AnggotaKelompokRepository anggotaKelompokRepository,
         KelasRepository kelasRepository,
+        MataKuliahBukaRepository mataKuliahBukaRepository,
         PresentasiRepository presentasiRepository
     ) {
         this.kelompokRepository = kelompokRepository;
         this.anggotaKelompokRepository = anggotaKelompokRepository;
         this.kelasRepository = kelasRepository;
+        this.mataKuliahBukaRepository = mataKuliahBukaRepository;
         this.presentasiRepository = presentasiRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public KelompokPageResponseDTO getKelompokPage(String nidn, String requestedSemester, Integer requestedKelasId) {
+        String targetNidn = normalizeNidn(nidn);
+        List<SemesterOptionDTO> semesterOptions = SemesterAkademikResolver.toSemesterOptions(
+            mataKuliahBukaRepository.findDistinctSemester()
+        );
+        String latestSemester;
+        if (!semesterOptions.isEmpty()) {
+            latestSemester = semesterOptions.get(0).kode();
+        } else {
+            latestSemester = resolveLatestSemesterOverall().orElse(null);
+        }
+
+        String selectedSemester;
+        if (requestedSemester != null && !requestedSemester.isBlank()) {
+            selectedSemester = requestedSemester.trim();
+        } else {
+            selectedSemester = latestSemester;
+        }
+
+        boolean isSemesterTerbaru;
+        if (latestSemester == null) {
+            isSemesterTerbaru = true;
+        } else {
+            isSemesterTerbaru = latestSemester.equals(selectedSemester);
+        }
+
+        if (selectedSemester == null || selectedSemester.isBlank()) {
+            return new KelompokPageResponseDTO(
+                semesterOptions,
+                null,
+                true,
+                Collections.emptyList(),
+                null,
+                Collections.emptyList()
+            );
+        }
+
+        List<KelasOptionKelompokDTO> kelasList = mapKelasOptions(
+            kelasRepository.findKelasDosenPadaSemester(targetNidn, selectedSemester)
+        );
+        Integer selectedKelasId = resolveSelectedKelasId(kelasList, requestedKelasId);
+        List<KelompokDetailDTO> kelompokList = selectedKelasId != null
+            ? getKelompokByKelas(selectedKelasId)
+            : Collections.emptyList();
+
+        return new KelompokPageResponseDTO(
+            semesterOptions,
+            selectedSemester,
+            isSemesterTerbaru,
+            kelasList,
+            selectedKelasId,
+            kelompokList
+        );
     }
 
     @Transactional(readOnly = true)
@@ -68,6 +135,7 @@ public class KelompokService {
 
         Kelas kelas = kelasRepository.findById(request.idKelas())
             .orElseThrow(() -> new IllegalArgumentException("Kelas dengan ID " + request.idKelas() + " tidak ditemukan"));
+        ensureSemesterTerbaru(kelas);
 
         Kelompok kelompok = new Kelompok();
         kelompok.setKelas(kelas);
@@ -91,6 +159,7 @@ public class KelompokService {
 
         Kelas kelas = kelasRepository.findById(request.idKelas())
             .orElseThrow(() -> new IllegalArgumentException("Kelas dengan ID " + request.idKelas() + " tidak ditemukan"));
+        ensureSemesterTerbaru(kelas);
 
         List<Kelompok> existingKelompok = kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(request.idKelas());
         int currentMax = existingKelompok.stream()
@@ -127,6 +196,7 @@ public class KelompokService {
 
         Kelompok kelompok = kelompokRepository.findById(idKelompok)
             .orElseThrow(() -> new IllegalArgumentException("Kelompok dengan ID " + idKelompok + " tidak ditemukan"));
+        ensureSemesterTerbaru(kelompok.getKelas());
 
         if (request != null) {
             if (request.topik() != null && !request.topik().isBlank()) {
@@ -193,11 +263,81 @@ public class KelompokService {
 
         Kelompok target = kelompokRepository.findById(idKelompok)
                 .orElseThrow(() -> new IllegalArgumentException("Kelompok tidak ditemukan dengan ID: " + idKelompok));
+        ensureSemesterTerbaru(target.getKelas());
 
         presentasiRepository.deleteByKelompokId(idKelompok);
 
         anggotaKelompokRepository.deleteByKelompok_IdKelompok(idKelompok);
 
         kelompokRepository.delete(target);
+    }
+
+    private void ensureSemesterTerbaru(Kelas kelas) {
+        if (kelas == null || kelas.getMataKuliahBuka() == null || kelas.getMataKuliahBuka().getSemesterAkademik() == null) {
+            return;
+        }
+        String semesterKelas = kelas.getMataKuliahBuka().getSemesterAkademik().trim();
+        if (semesterKelas.isEmpty()) {
+            return;
+        }
+        Optional<String> latest = resolveLatestSemesterOverall();
+        if (latest.isPresent() && !latest.get().equals(semesterKelas)) {
+            throw DosenException.badRequest(
+                "Semester lampau bersifat hanya-baca. Pengelolaan kelompok hanya dapat dilakukan pada semester terbaru."
+            );
+        }
+    }
+
+    private Optional<String> resolveLatestSemesterOverall() {
+        List<SemesterOptionDTO> options = SemesterAkademikResolver.toSemesterOptions(
+            mataKuliahBukaRepository.findDistinctSemester()
+        );
+        if (!options.isEmpty()) {
+            return Optional.of(options.get(0).kode());
+        }
+        return kelasRepository.findLatestSemesterOverall()
+            .map(String::trim)
+            .filter(code -> !code.isEmpty());
+    }
+
+    private List<KelasOptionKelompokDTO> mapKelasOptions(List<Kelas> kelasList) {
+        if (kelasList == null || kelasList.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Integer, KelasOptionKelompokDTO> unique = new LinkedHashMap<>();
+        for (Kelas k : kelasList) {
+            if (k == null || k.getIdKelas() == null || unique.containsKey(k.getIdKelas())) {
+                continue;
+            }
+            MataKuliah mk = k.getMataKuliahBuka() != null ? k.getMataKuliahBuka().getMatakuliah() : null;
+            unique.put(k.getIdKelas(), new KelasOptionKelompokDTO(
+                k.getIdKelas(),
+                mk != null && mk.getIdMatkul() != null ? mk.getIdMatkul().trim() : "-",
+                mk != null && mk.getNama() != null ? mk.getNama() : "-",
+                k.getKodeKelas() != null ? k.getKodeKelas().trim() : "-"
+            ));
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    private Integer resolveSelectedKelasId(List<KelasOptionKelompokDTO> kelasList, Integer requestedKelasId) {
+        if (kelasList.isEmpty()) {
+            return null;
+        }
+        if (requestedKelasId != null) {
+            for (KelasOptionKelompokDTO option : kelasList) {
+                if (requestedKelasId.equals(option.idKelas())) {
+                    return requestedKelasId;
+                }
+            }
+        }
+        return kelasList.get(0).idKelas();
+    }
+
+    private static String normalizeNidn(String nidn) {
+        if (nidn == null || nidn.isBlank()) {
+            throw DosenException.badRequest("Identitas dosen tidak ditemukan. Silakan login ulang.");
+        }
+        return nidn.trim();
     }
 }

@@ -5,6 +5,9 @@ import com.unpar.scheduler.dto.jadwalpribadi.JadwalPribadiDosenResponseDTO;
 import com.unpar.scheduler.dto.jadwalpribadi.JadwalRutinItemDTO;
 import com.unpar.scheduler.dto.jadwalpribadi.JadwalUjianItemDTO;
 import com.unpar.scheduler.dto.jadwalpribadi.MahasiswaSederhanaDTO;
+import com.unpar.scheduler.dto.kalender.AgendaPekananItemDTO;
+import com.unpar.scheduler.dto.kalender.KalenderPekananDTO;
+import com.unpar.scheduler.dto.kalender.SemesterOptionDTO;
 import com.unpar.scheduler.model.entity.AnggotaKelompok;
 import com.unpar.scheduler.model.entity.Dosen;
 import com.unpar.scheduler.model.entity.Kelas;
@@ -19,12 +22,15 @@ import com.unpar.scheduler.repository.AnggotaKelompokRepository;
 import com.unpar.scheduler.repository.DosenRepository;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.KuliahRepository;
+import com.unpar.scheduler.repository.MataKuliahBukaRepository;
 import com.unpar.scheduler.repository.PengawasUjianRepository;
 import com.unpar.scheduler.repository.PesertaKelasRepository;
 import com.unpar.scheduler.repository.PresentasiRepository;
+import com.unpar.scheduler.repository.UjianRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -61,6 +67,8 @@ public class JadwalPribadiDosenService {
     private final PengawasUjianRepository pengawasUjianRepository;
     private final PresentasiRepository presentasiRepository;
     private final AnggotaKelompokRepository anggotaKelompokRepository;
+    private final MataKuliahBukaRepository mataKuliahBukaRepository;
+    private final UjianRepository ujianRepository;
 
     public JadwalPribadiDosenService(
         DosenRepository dosenRepository,
@@ -69,7 +77,9 @@ public class JadwalPribadiDosenService {
         PesertaKelasRepository pesertaKelasRepository,
         PengawasUjianRepository pengawasUjianRepository,
         PresentasiRepository presentasiRepository,
-        AnggotaKelompokRepository anggotaKelompokRepository
+        AnggotaKelompokRepository anggotaKelompokRepository,
+        MataKuliahBukaRepository mataKuliahBukaRepository,
+        UjianRepository ujianRepository
     ) {
         this.dosenRepository = dosenRepository;
         this.kelasRepository = kelasRepository;
@@ -78,9 +88,19 @@ public class JadwalPribadiDosenService {
         this.pengawasUjianRepository = pengawasUjianRepository;
         this.presentasiRepository = presentasiRepository;
         this.anggotaKelompokRepository = anggotaKelompokRepository;
+        this.mataKuliahBukaRepository = mataKuliahBukaRepository;
+        this.ujianRepository = ujianRepository;
     }
 
     public JadwalPribadiDosenResponseDTO getJadwalPribadi(String nidn) {
+        return getJadwalPribadi(nidn, null, null);
+    }
+
+    public JadwalPribadiDosenResponseDTO getJadwalPribadi(
+        String nidn,
+        String requestedSemester,
+        LocalDate tanggalMulai
+    ) {
         if (nidn == null || nidn.isBlank()) {
             throw DosenException.badRequest("Identitas dosen tidak ditemukan. Silakan login ulang.");
         }
@@ -89,16 +109,43 @@ public class JadwalPribadiDosenService {
             .orElseThrow(() -> DosenException.notFound("Data dosen dengan NIDN " + targetNidn + " tidak ditemukan."));
         String nidnDosen = dosen.getNomorIndukDosen();
 
-        Optional<String> activeSemester = resolveActiveSemesterCode();
-        if (activeSemester.isEmpty()) {
+        List<SemesterOptionDTO> daftarSemester = SemesterAkademikResolver.toSemesterOptions(
+            mataKuliahBukaRepository.findDistinctSemester()
+        );
+        Optional<String> latestSemester;
+        if (!daftarSemester.isEmpty()) {
+            latestSemester = Optional.of(daftarSemester.get(0).kode());
+        } else {
+            latestSemester = resolveActiveSemesterCode();
+        }
+
+        Optional<String> selectedSemester;
+        if (requestedSemester != null && !requestedSemester.isBlank()) {
+            selectedSemester = Optional.of(requestedSemester.trim());
+        } else {
+            selectedSemester = latestSemester;
+        }
+
+        if (selectedSemester.isEmpty()) {
             return new JadwalPribadiDosenResponseDTO(
+                null,
                 DosenDashboardService.formatSemesterLabel(null),
+                true,
+                daftarSemester,
+                null,
                 Collections.emptyList(),
                 Collections.emptyList(),
                 Collections.emptyList()
             );
         }
-        String semester = activeSemester.get();
+        String semester = selectedSemester.get();
+
+        boolean isSemesterTerbaru;
+        if (latestSemester.isEmpty()) {
+            isSemesterTerbaru = true;
+        } else {
+            isSemesterTerbaru = latestSemester.get().equals(semester);
+        }
 
         List<Kelas> classes = new ArrayList<>(kelasRepository.findKelasDosenPadaSemester(nidnDosen, semester));
         classes.sort(
@@ -107,12 +154,143 @@ public class JadwalPribadiDosenService {
         );
         List<Integer> kelasIds = classes.stream().map(Kelas::getIdKelas).toList();
 
+        KalenderPekananDTO kalenderPekanan = buildKalenderPekanan(
+            nidnDosen, semester, isSemesterTerbaru, kelasIds, tanggalMulai, LocalDate.now()
+        );
+
         // Pengawasan ujian tidak bergantung pada kelas: dosen tanpa kelas tetap dapat menjadi pengawas.
         return new JadwalPribadiDosenResponseDTO(
+            semester,
             DosenDashboardService.formatSemesterLabel(semester),
+            isSemesterTerbaru,
+            daftarSemester,
+            kalenderPekanan,
             classes.isEmpty() ? Collections.emptyList() : buildJadwalRutin(nidnDosen, classes, kelasIds),
             buildJadwalUjian(nidnDosen, semester),
             classes.isEmpty() ? Collections.emptyList() : buildJadwalPresentasi(kelasIds)
+        );
+    }
+
+    private KalenderPekananDTO buildKalenderPekanan(
+        String nidnDosen,
+        String semester,
+        boolean isSemesterTerbaru,
+        List<Integer> kelasIds,
+        LocalDate requestedDate,
+        LocalDate hariIni
+    ) {
+        KalenderPekanHelper.RentangUjianSemester rentangUjian = KalenderPekanHelper.bangunRentangUjian(
+            ujianRepository.findRentangTanggalUjianBySemester(semester)
+        );
+        LocalDate earliestEvent = isSemesterTerbaru || requestedDate != null
+            ? null
+            : KalenderPekanHelper.earliestDate(
+                rentangUjian.tanggalUjianTerawal().orElse(null),
+                presentasiRepository.findEarliestTanggalBySemester(semester)
+            );
+
+        LocalDate monday = KalenderPekanHelper.tentukanSeninPekan(
+            requestedDate, isSemesterTerbaru, earliestEvent, hariIni
+        );
+        LocalDate friday = monday.plusDays(KalenderPekanHelper.JUMLAH_HARI_KERJA - 1);
+        KalenderPekanHelper.InfoPekan infoPekan = rentangUjian.klasifikasiPekan(monday);
+
+        List<AgendaPekananItemDTO> agenda = new ArrayList<>();
+        if (!infoPekan.isPekanUjian()) {
+            List<Kuliah> kuliahSemester = kuliahRepository.findByDosenIdsAndSemesterWithDetails(
+                List.of(nidnDosen), semester
+            );
+            for (Kuliah kul : kuliahSemester) {
+                if (kul.getHari() == null || kul.getHari() < 1 || kul.getHari() > KalenderPekanHelper.JUMLAH_HARI_KERJA) {
+                    continue;
+                }
+                LocalDate tanggalKuliah = monday.plusDays(kul.getHari() - 1);
+                MataKuliah mk = kul.getKelas().getMataKuliahBuka().getMatakuliah();
+                String tipe = kul.getTipePertemuan() != null ? kul.getTipePertemuan().trim() : "KULIAH";
+                agenda.add(new AgendaPekananItemDTO(
+                    "KULIAH",
+                    tipe,
+                    tanggalKuliah.toString(),
+                    kul.getHari().intValue(),
+                    formatTime(kul.getJamMulai()),
+                    formatTime(kul.getJamSelesai()),
+                    mk.getIdMatkul(),
+                    mk.getNama(),
+                    "Kelas " + kul.getKelas().getKodeKelas(),
+                    kul.getRuangan() != null ? kul.getRuangan().trim() : "-",
+                    kul.getKelas().getIdKelas()
+                ));
+            }
+        } else {
+            List<PengawasUjian> pengawasWeek = pengawasUjianRepository
+                .findBySemesterAndTanggalBetweenAndDosenIdsWithDetails(semester, monday, friday, List.of(nidnDosen));
+            for (PengawasUjian pu : pengawasWeek) {
+                Ujian u = pu.getUjian();
+                if (u == null || u.getTanggal() == null) {
+                    continue;
+                }
+                MataKuliah mk = u.getMataKuliahBuka().getMatakuliah();
+                agenda.add(new AgendaPekananItemDTO(
+                    "UJIAN",
+                    u.getJenisUjian(),
+                    u.getTanggal().toString(),
+                    u.getTanggal().getDayOfWeek().getValue(),
+                    formatTime(u.getJamMulai()),
+                    formatTime(u.getJamSelesai()),
+                    mk.getIdMatkul(),
+                    mk.getNama(),
+                    "Mengawas " + u.getJenisUjian(),
+                    u.getRuangan() != null ? u.getRuangan().trim() : "-",
+                    u.getIdUjian()
+                ));
+            }
+        }
+
+        if (!kelasIds.isEmpty()) {
+            List<Presentasi> presentasiWeek = presentasiRepository
+                .findBySemesterAndTanggalBetweenAndKelasIdsWithDetails(semester, monday, friday, kelasIds);
+            for (Presentasi p : presentasiWeek) {
+                if (p.getTanggal() == null || p.getKelompok() == null) {
+                    continue;
+                }
+                Kelompok kel = p.getKelompok();
+                MataKuliah mk = kel.getKelas().getMataKuliahBuka().getMatakuliah();
+                agenda.add(new AgendaPekananItemDTO(
+                    "PRESENTASI",
+                    "PRESENTASI",
+                    p.getTanggal().toString(),
+                    p.getTanggal().getDayOfWeek().getValue(),
+                    formatTime(p.getJamMulai()),
+                    formatTime(p.getJamSelesai()),
+                    mk.getIdMatkul(),
+                    mk.getNama(),
+                    "Kelompok " + kel.getNoKelompok(),
+                    p.getRuangan() != null ? p.getRuangan().trim() : "-",
+                    p.getIdPresentasi()
+                ));
+            }
+        }
+
+        agenda.sort(
+            Comparator.comparing(AgendaPekananItemDTO::tanggal)
+                .thenComparing(AgendaPekananItemDTO::jamMulai)
+                .thenComparing(AgendaPekananItemDTO::kategori)
+        );
+
+        return new KalenderPekananDTO(
+            semester,
+            SemesterAkademikResolver.formatSemesterDropdownLabel(semester),
+            infoPekan.jenisPekan(),
+            infoPekan.labelPekan(),
+            monday.toString(),
+            friday.toString(),
+            KalenderPekanHelper.formatRentangLabel(monday, friday),
+            monday.minusWeeks(1).toString(),
+            monday.plusWeeks(1).toString(),
+            rentangUjian.utsStartDateStr(),
+            rentangUjian.uasStartDateStr(),
+            KalenderPekanHelper.buatDaftarHari(monday),
+            agenda
         );
     }
 

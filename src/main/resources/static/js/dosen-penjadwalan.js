@@ -34,6 +34,8 @@
   }
 
   // Screen 1: Main Page DOM Elements
+  const selectSemester = document.getElementById('select-semester');
+  const bannerReadOnly = document.getElementById('banner-semester-readonly');
   const selectKelas = document.getElementById('select-kelas');
   const selectKelompok = document.getElementById('select-kelompok');
   const feedbackBanner = document.getElementById('penjadwalan-feedback-banner');
@@ -52,9 +54,14 @@
 
   // Screen 2 (Modal 1): Weekly Combined Matrix Elements
   const modalVisualisasi = document.getElementById('modal-visualisasi-jadwal');
+  const modalReadOnlyNotice = document.getElementById('modal-readonly-notice');
   const btnCloseModalVisualisasi = document.getElementById('btn-close-modal-visualisasi');
   const btnTutupModalVisualisasi = document.getElementById('btn-tutup-modal-visualisasi');
-  const modeTabs = document.querySelectorAll('.jadwal-mode-tab');
+  const periodButtons = document.querySelectorAll('.jadwal-period-tab');
+  const btnPeriodPerkuliahan = document.getElementById('btn-period-perkuliahan');
+  const btnPeriodUts = document.getElementById('btn-period-uts');
+  const btnPeriodUas = document.getElementById('btn-period-uas');
+  const legendLabelPrioritas = document.getElementById('legend-label-prioritas');
   const btnPekanSebelumnya = document.getElementById('btn-pekan-sebelumnya');
   const btnPekanSelanjutnya = document.getElementById('btn-pekan-selanjutnya');
   const labelRentangPekan = document.getElementById('label-rentang-pekan');
@@ -91,13 +98,28 @@
 
   let currentClasses = [];
   let currentKelompokList = [];
-  let activeMode = 'REGULER';
+  let activeSemester = '';
+  let latestSemesterKode = '';
+  let isReadOnlySemester = false;
   let activeTanggalMulai = null;
   let currentWeeklyMatrix = null;
   let selectedCellContext = null;
   let presentasiToCancel = null;
   let activeMatrixAbortController = null;
   let latestMatrixRequestId = 0;
+
+  function syncReadOnlyUi() {
+    if (bannerReadOnly) {
+      bannerReadOnly.classList.toggle('hidden', !isReadOnlySemester);
+    }
+    if (modalReadOnlyNotice) {
+      modalReadOnlyNotice.classList.toggle('hidden', !isReadOnlySemester);
+    }
+    if (btnBatalkanJadwalAktif) {
+      btnBatalkanJadwalAktif.disabled = isReadOnlySemester;
+      btnBatalkanJadwalAktif.classList.toggle('hidden', isReadOnlySemester);
+    }
+  }
 
   function getSavedSelection() {
     let urlKelasId = null;
@@ -283,8 +305,59 @@
     return subSlots;
   }
 
+  async function loadSemesterOptions() {
+    try {
+      const response = await fetch('/api/dosen/penjadwalan/semester', {
+        cache: 'no-store',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response, 'Daftar semester gagal dimuat.'));
+      }
+      const ctx = await response.json();
+      latestSemesterKode = ctx && ctx.semesterTerbaruKode ? String(ctx.semesterTerbaruKode).trim() : '';
+      activeSemester = ctx && ctx.semesterKode ? String(ctx.semesterKode).trim() : latestSemesterKode;
+      isReadOnlySemester = Boolean(ctx && ctx.readOnly);
+
+      if (selectSemester) {
+        selectSemester.innerHTML = '';
+        const list = (ctx && Array.isArray(ctx.daftarSemester)) ? ctx.daftarSemester : [];
+        if (list.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'Semester belum tersedia';
+          selectSemester.appendChild(opt);
+        } else {
+          list.forEach(function (item) {
+            const opt = document.createElement('option');
+            opt.value = item.kode;
+            opt.textContent = item.label;
+            selectSemester.appendChild(opt);
+          });
+          selectSemester.value = activeSemester || list[0].kode;
+          if (!selectSemester.value) {
+            selectSemester.selectedIndex = 0;
+          }
+          activeSemester = selectSemester.value;
+        }
+      }
+      syncReadOnlyUi();
+    } catch (err) {
+      console.error('Gagal memuat daftar semester:', err);
+      showFeedback(err.message || 'Daftar semester gagal dimuat.', true);
+    }
+  }
+
   async function initializePage() {
+    activeSemester = '';
+    latestSemesterKode = '';
+    isReadOnlySemester = false;
+    activeTanggalMulai = null;
+    if (selectSemester) {
+      selectSemester.value = '';
+    }
     const saved = getSavedSelection();
+    await loadSemesterOptions();
     await loadKelasList(saved.kelasId);
     const selectedClass = getSelectedClassObj();
     if (!selectedClass) {
@@ -301,7 +374,10 @@
     const targetKelasId = preferredKelasId !== undefined ? preferredKelasId : fallbackSelected;
     try {
       // Identitas dosen ditentukan server dari sesi login.
-      const response = await fetch('/api/dosen/penjadwalan/kelas', {
+      const url = activeSemester
+        ? `/api/dosen/penjadwalan/kelas?semester=${encodeURIComponent(activeSemester)}`
+        : '/api/dosen/penjadwalan/kelas';
+      const response = await fetch(url, {
         headers: { 'Accept': 'application/json' }
       });
       if (!response.ok) {
@@ -325,7 +401,32 @@
       if (dropdownEmail && first.emailDosen) dropdownEmail.textContent = first.emailDosen;
     }
 
-    if (selectKelas) {
+    if (selectSemester) {
+    selectSemester.addEventListener('change', async function () {
+      hideNotificationBanner();
+      activeSemester = this.value ? String(this.value).trim() : '';
+      isReadOnlySemester = Boolean(latestSemesterKode && activeSemester && activeSemester !== latestSemesterKode);
+      activeTanggalMulai = null;
+      syncReadOnlyUi();
+      await loadKelasList(null);
+      const selectedClass = getSelectedClassObj();
+      if (!selectedClass) {
+        currentKelompokList = [];
+        if (selectKelompok) {
+          selectKelompok.innerHTML = '';
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'Belum ada kelompok';
+          selectKelompok.appendChild(opt);
+        }
+        renderGroupInfoCard();
+        return;
+      }
+      await loadKelompokList(selectedClass.idKelas, null);
+    });
+  }
+
+  if (selectKelas) {
       selectKelas.innerHTML = '';
       currentClasses.forEach(function (c) {
         const opt = document.createElement('option');
@@ -469,6 +570,31 @@
     }
   }
 
+  if (selectSemester) {
+    selectSemester.addEventListener('change', async function () {
+      hideNotificationBanner();
+      activeSemester = this.value ? String(this.value).trim() : '';
+      isReadOnlySemester = Boolean(latestSemesterKode && activeSemester && activeSemester !== latestSemesterKode);
+      activeTanggalMulai = null;
+      syncReadOnlyUi();
+      await loadKelasList(null);
+      const selectedClass = getSelectedClassObj();
+      if (!selectedClass) {
+        currentKelompokList = [];
+        if (selectKelompok) {
+          selectKelompok.innerHTML = '';
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'Belum ada kelompok';
+          selectKelompok.appendChild(opt);
+        }
+        renderGroupInfoCard();
+        return;
+      }
+      await loadKelompokList(selectedClass.idKelas, null);
+    });
+  }
+
   if (selectKelas) {
     selectKelas.addEventListener('change', function () {
       hideNotificationBanner();
@@ -489,6 +615,7 @@
 
   if (btnBatalkanJadwalAktif) {
     btnBatalkanJadwalAktif.addEventListener('click', function () {
+      if (isReadOnlySemester) return;
       const group = getSelectedGroupObj();
       if (!group || !group.idPresentasi) return;
       openModalBatal(group.idPresentasi, group.noKelompok || group.nomorKelompok || '-');
@@ -506,6 +633,8 @@
       showFeedback('Kelas ini belum memiliki kelompok. Buat kelompok terlebih dahulu di menu Kelola Kelompok.', true);
       return;
     }
+    activeTanggalMulai = null;
+    syncReadOnlyUi();
     modalVisualisasi.classList.add('active');
     loadWeeklyMatrixData();
   }
@@ -525,19 +654,30 @@
     btnTutupModalVisualisasi.addEventListener('click', closeModalVisualisasi);
   }
 
-  modeTabs.forEach(function (tab) {
-    tab.addEventListener('click', function () {
-      const targetMode = this.getAttribute('data-mode') || 'REGULER';
-      activeMode = targetMode;
-      activeTanggalMulai = null; // Reset to default week for that period mode
-      modeTabs.forEach(function (t) {
-        const isCurrent = t === tab;
-        t.classList.toggle('active', isCurrent);
-        t.setAttribute('aria-selected', String(isCurrent));
-      });
+  if (btnPeriodPerkuliahan) {
+    btnPeriodPerkuliahan.addEventListener('click', function () {
+      activeTanggalMulai = (currentWeeklyMatrix && currentWeeklyMatrix.perkuliahanStartDate)
+        ? currentWeeklyMatrix.perkuliahanStartDate
+        : null;
       loadWeeklyMatrixData();
     });
-  });
+  }
+
+  if (btnPeriodUts) {
+    btnPeriodUts.addEventListener('click', function () {
+      if (!currentWeeklyMatrix || !currentWeeklyMatrix.utsStartDate) return;
+      activeTanggalMulai = currentWeeklyMatrix.utsStartDate;
+      loadWeeklyMatrixData();
+    });
+  }
+
+  if (btnPeriodUas) {
+    btnPeriodUas.addEventListener('click', function () {
+      if (!currentWeeklyMatrix || !currentWeeklyMatrix.uasStartDate) return;
+      activeTanggalMulai = currentWeeklyMatrix.uasStartDate;
+      loadWeeklyMatrixData();
+    });
+  }
 
   if (btnPekanSebelumnya) {
     btnPekanSebelumnya.addEventListener('click', function () {
@@ -588,8 +728,7 @@
 
     try {
       const params = new URLSearchParams({
-        idKelas: String(kelas.idKelas),
-        mode: activeMode
+        idKelas: String(kelas.idKelas)
       });
       if (group) {
         params.set('idKelompok', String(group.idKelompok));
@@ -638,9 +777,42 @@
     }
   }
 
+  function syncPeriodPills(matrix) {
+    const activePeriod = (matrix && matrix.jenisPekan) ? matrix.jenisPekan : 'PERKULIAHAN';
+    periodButtons.forEach(function (btn) {
+      const isCurrent = btn.getAttribute('data-period') === activePeriod;
+      btn.classList.toggle('active', isCurrent);
+      btn.setAttribute('aria-pressed', String(isCurrent));
+    });
+    if (btnPeriodPerkuliahan) {
+      btnPeriodPerkuliahan.disabled = false;
+    }
+    if (btnPeriodUts) {
+      btnPeriodUts.disabled = !(matrix && matrix.utsStartDate);
+    }
+    if (btnPeriodUas) {
+      btnPeriodUas.disabled = !(matrix && matrix.uasStartDate);
+    }
+  }
+
   function renderWeeklyMatrixTable(matrix) {
     if (!matrix || !tbodyMatriksMingguan) return;
 
+    const readOnly = Boolean(matrix.readOnly || isReadOnlySemester);
+    const tableEl = document.querySelector('.jadwal-weekly-table');
+    if (tableEl) {
+      tableEl.classList.toggle('is-readonly', readOnly);
+    }
+    if (modalReadOnlyNotice) {
+      modalReadOnlyNotice.classList.toggle('hidden', !readOnly);
+    }
+
+    syncPeriodPills(matrix);
+    if (legendLabelPrioritas) {
+      legendLabelPrioritas.textContent = (matrix.jenisPekan === 'UTS' || matrix.jenisPekan === 'UAS')
+        ? 'Jadwal Ujian Kelas Ini (Prioritas)'
+        : 'Jadwal Kelas Reguler (Prioritas)';
+    }
     if (labelRentangPekan && matrix.rentangTanggalLabel) {
       labelRentangPekan.textContent = matrix.rentangTanggalLabel;
     }
@@ -678,8 +850,6 @@
 
         if (status === 'TERJADWAL') {
           td.className = 'cell-state-terjadwal';
-          td.setAttribute('role', 'button');
-          td.setAttribute('tabindex', '0');
           td.appendChild(createStackedCellBox(
             'pill-indigo',
             sel.badgeText || 'Terjadwal',
@@ -687,28 +857,32 @@
             'cell-subtext-terjadwal',
             ['cell-terjadwal-group', 'cell-terjadwal-course', 'cell-terjadwal-time']
           ));
-          bindCellClick(td, function () {
-            if (sel.idPresentasiTerjadwal) {
-              const group = getSelectedGroupObj();
-              const noKel = (group && (group.noKelompok || group.nomorKelompok)) || (currentWeeklyMatrix && currentWeeklyMatrix.noKelompok) || '-';
-              openModalBatal(sel.idPresentasiTerjadwal, noKel);
-            }
-          });
+          if (!readOnly) {
+            td.setAttribute('role', 'button');
+            td.setAttribute('tabindex', '0');
+            bindCellClick(td, function () {
+              if (sel.idPresentasiTerjadwal) {
+                const group = getSelectedGroupObj();
+                const noKel = (group && (group.noKelompok || group.nomorKelompok)) || (currentWeeklyMatrix && currentWeeklyMatrix.noKelompok) || '-';
+                openModalBatal(sel.idPresentasiTerjadwal, noKel);
+              }
+            });
+          }
         } else if (status === 'TERSEDIA_SEBAGIAN' || status === 'PARTIAL_FREE') {
           td.className = 'cell-state-tersedia-sebagian';
-          td.setAttribute('role', 'button');
-          td.setAttribute('tabindex', '0');
           td.appendChild(createPartialFreeCellBox(
             sel.badgeText || 'Kosong',
             sel.deskripsi || ''
           ));
-          bindCellClick(td, function () {
-            openModalSlotAman(sel);
-          });
+          if (!readOnly) {
+            td.setAttribute('role', 'button');
+            td.setAttribute('tabindex', '0');
+            bindCellClick(td, function () {
+              openModalSlotAman(sel);
+            });
+          }
         } else if (status === 'KOSONG') {
           td.className = 'cell-state-kosong';
-          td.setAttribute('role', 'button');
-          td.setAttribute('tabindex', '0');
           td.innerHTML = `
             <div class="jadwal-cell-box">
               <span class="cell-kosong-label">
@@ -720,35 +894,43 @@
               </span>
             </div>
           `;
-          bindCellClick(td, function () {
-            openModalSlotAman(sel);
-          });
+          if (!readOnly) {
+            td.setAttribute('role', 'button');
+            td.setAttribute('tabindex', '0');
+            bindCellClick(td, function () {
+              openModalSlotAman(sel);
+            });
+          }
         } else if (status === 'PRIORITAS_KELAS') {
           td.className = 'cell-state-prioritas';
-          td.setAttribute('role', 'button');
-          td.setAttribute('tabindex', '0');
           td.innerHTML = `
             <div class="jadwal-cell-box">
               <span class="cell-pill-badge pill-blue">${sel.badgeText || 'Jam Reguler'}</span>
               <span class="cell-subtext-prioritas">${sel.deskripsi || 'Aman, Semua Bisa Hadir'}</span>
             </div>
           `;
-          bindCellClick(td, function () {
-            openModalSlotAman(sel);
-          });
+          if (!readOnly) {
+            td.setAttribute('role', 'button');
+            td.setAttribute('tabindex', '0');
+            bindCellClick(td, function () {
+              openModalSlotAman(sel);
+            });
+          }
         } else if (status === 'BENTROK_MAHASISWA') {
           td.className = 'cell-state-bentrok-mhs';
-          td.setAttribute('role', 'button');
-          td.setAttribute('tabindex', '0');
           td.innerHTML = `
             <div class="jadwal-cell-box">
               <span class="cell-pill-badge pill-red">${sel.badgeText || 'Mahasiswa Sibuk'}</span>
               <span class="cell-subtext-bentrok-mhs">${sel.deskripsi || 'Bentrok Jadwal Mahasiswa'}</span>
             </div>
           `;
-          bindCellClick(td, function () {
-            openModalPeringatanBentrok(sel);
-          });
+          if (!readOnly) {
+            td.setAttribute('role', 'button');
+            td.setAttribute('tabindex', '0');
+            bindCellClick(td, function () {
+              openModalPeringatanBentrok(sel);
+            });
+          }
         } else {
           // State D: BENTROK_DOSEN
           td.className = 'cell-state-bentrok-dosen';
@@ -844,7 +1026,7 @@
   }
 
   function openModalSlotAman(sel) {
-    if (!modalKonfirmasiSlot || !sel) return;
+    if (isReadOnlySemester || !modalKonfirmasiSlot || !sel) return;
     selectedCellContext = sel;
 
     const group = getSelectedGroupObj();
@@ -905,7 +1087,7 @@
   }
 
   function openModalPeringatanBentrok(sel) {
-    if (!modalPeringatanBentrok || !sel) return;
+    if (isReadOnlySemester || !modalPeringatanBentrok || !sel) return;
     selectedCellContext = sel;
 
     const group = getSelectedGroupObj();
@@ -1050,7 +1232,7 @@
   }
 
   function openModalBatal(idPresentasi, noKelompok) {
-    if (!modalKonfirmasiBatal || !idPresentasi) return;
+    if (isReadOnlySemester || !modalKonfirmasiBatal || !idPresentasi) return;
     presentasiToCancel = { idPresentasi: idPresentasi, noKelompok: noKelompok || '-' };
     if (batalGroupNameEl) {
       batalGroupNameEl.textContent = `Kelompok ${presentasiToCancel.noKelompok}`;
@@ -1124,4 +1306,9 @@
   });
 
   document.addEventListener('DOMContentLoaded', initializePage);
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) {
+      initializePage();
+    }
+  });
 })();

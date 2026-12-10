@@ -1,8 +1,10 @@
 package com.unpar.scheduler.controller;
 
+import com.unpar.scheduler.config.AuthenticatedUserHelper;
 import com.unpar.scheduler.dto.kelompok.BatchCreateKelompokRequestDTO;
 import com.unpar.scheduler.dto.kelompok.CreateKelompokRequestDTO;
 import com.unpar.scheduler.dto.kelompok.KelompokDetailDTO;
+import com.unpar.scheduler.dto.kelompok.KelompokPageResponseDTO;
 import com.unpar.scheduler.dto.kelompok.UpdateKelompokRequestDTO;
 import com.unpar.scheduler.service.KelompokService;
 import org.springframework.http.HttpStatus;
@@ -32,11 +34,12 @@ public class KelompokController {
     }
 
     @GetMapping
-    public ResponseEntity<List<KelompokDetailDTO>> getKelompokByKelas(
+    public ResponseEntity<KelompokPageResponseDTO> getKelompokByKelas(
+        @RequestParam(name = "semester", required = false) String semester,
         @RequestParam(name = "kelasId", required = false) Integer kelasId
     ) {
-        List<KelompokDetailDTO> list = kelompokService.getKelompokByKelas(kelasId);
-        return ResponseEntity.ok(list);
+        String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
+        return ResponseEntity.ok(kelompokService.getKelompokPage(resolvedDosenId, semester, kelasId));
     }
 
     @PostMapping

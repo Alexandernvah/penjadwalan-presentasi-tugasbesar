@@ -32,6 +32,9 @@
     });
   }
 
+  const selectSemester = document.getElementById('select-semester-jm');
+  const bannerReadOnly = document.getElementById('banner-semester-readonly');
+
   const summaryMyCountEl = document.getElementById('summary-my-count');
   const summaryTotalCountEl = document.getElementById('summary-total-count');
   const summaryUnassignedCountEl = document.getElementById('summary-unassigned-count');
@@ -80,6 +83,8 @@
   };
 
   const state = {
+    selectedSemester: '',
+    isSemesterTerbaru: true,
     myProctoringList: [],
     semesterExams: [],
     activeFilter: 'ALL',
@@ -87,6 +92,29 @@
     pendingCancelExam: null,
     pendingOverrideExamId: null
   };
+
+  function syncReadOnlyUi() {
+    if (bannerReadOnly) {
+      bannerReadOnly.classList.toggle('hidden', state.isSemesterTerbaru);
+    }
+  }
+
+  function populateSemesterDropdown(options, selectedKode) {
+    if (!selectSemester) return;
+    clear(selectSemester);
+    const list = Array.isArray(options) ? options : [];
+    if (list.length === 0) {
+      selectSemester.add(new Option('Semester belum tersedia', ''));
+      return;
+    }
+    list.forEach(function (opt) {
+      selectSemester.add(new Option(opt.label, opt.kode));
+    });
+    selectSemester.value = selectedKode || list[0].kode;
+    if (!selectSemester.value) {
+      selectSemester.selectedIndex = 0;
+    }
+  }
 
   let lastFocusedElement = null;
 
@@ -367,9 +395,11 @@
       const actionZone = el('div', 'jm-action-group');
       const btnCancel = el('button', 'jm-btn-cancel');
       btnCancel.type = 'button';
+      btnCancel.disabled = !state.isSemesterTerbaru;
       btnCancel.appendChild(icon('trash'));
       btnCancel.appendChild(el('span', null, 'Batalkan'));
       btnCancel.addEventListener('click', function () {
+        if (!state.isSemesterTerbaru) return;
         openBatalkanModal(item);
       });
 
@@ -472,9 +502,11 @@
       } else {
         const selectBtn = el('button', 'jm-btn-select');
         selectBtn.type = 'button';
+        selectBtn.disabled = !state.isSemesterTerbaru;
         selectBtn.appendChild(icon('check'));
         selectBtn.appendChild(el('span', null, 'Pilih Mengawas'));
         selectBtn.addEventListener('click', function () {
+          if (!state.isSemesterTerbaru) return;
           submitPilihMengawas(item.idUjian, false);
         });
         actionZone.appendChild(selectBtn);
@@ -528,6 +560,7 @@
   }
 
   async function submitPilihMengawas(idUjian, override) {
+    if (!state.isSemesterTerbaru) return;
     try {
       const response = await fetch('/api/dosen/jadwal-mengawas', {
         method: 'POST',
@@ -561,7 +594,7 @@
   }
 
   async function confirmBatalkanMengawas() {
-    if (!state.pendingCancelExam) return;
+    if (!state.isSemesterTerbaru || !state.pendingCancelExam) return;
     const idUjian = state.pendingCancelExam.idUjian;
     try {
       const response = await fetch('/api/dosen/jadwal-mengawas/' + encodeURIComponent(idUjian), {
@@ -631,9 +664,13 @@
 
   async function loadJadwalMengawas() {
     try {
-      const response = await fetch('/api/dosen/jadwal-mengawas', {
+      const url = state.selectedSemester
+        ? '/api/dosen/jadwal-mengawas?semester=' + encodeURIComponent(state.selectedSemester)
+        : '/api/dosen/jadwal-mengawas';
+      const response = await fetch(url, {
         method: 'GET',
         credentials: 'include',
+        cache: 'no-store',
         headers: buildAuthHeaders()
       });
 
@@ -643,9 +680,13 @@
 
       const data = await response.json();
 
+      state.selectedSemester = data.selectedSemester || data.semesterCode || '';
+      state.isSemesterTerbaru = data.isSemesterTerbaru !== false;
       state.myProctoringList = data.myProctoringList || [];
       state.semesterExams = data.semesterExams || [];
 
+      populateSemesterDropdown(data.semesterOptions || [], state.selectedSemester);
+      syncReadOnlyUi();
       updateSummaryAndCounts();
       renderMyProctoringList();
       renderSemesterExams();
@@ -659,9 +700,28 @@
     }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', loadJadwalMengawas);
-  } else {
+  if (selectSemester) {
+    selectSemester.addEventListener('change', function () {
+      hideFeedback();
+      state.selectedSemester = this.value || '';
+      loadJadwalMengawas();
+    });
+  }
+
+  function resetAndLoad() {
+    state.selectedSemester = '';
+    if (selectSemester) selectSemester.value = '';
     loadJadwalMengawas();
   }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', resetAndLoad);
+  } else {
+    resetAndLoad();
+  }
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) {
+      resetAndLoad();
+    }
+  });
 })();

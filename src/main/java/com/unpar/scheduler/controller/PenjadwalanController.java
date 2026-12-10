@@ -9,6 +9,7 @@ import com.unpar.scheduler.dto.penjadwalan.MatriksMingguanResponseDTO;
 import com.unpar.scheduler.dto.penjadwalan.MatriksPenjadwalanResponseDTO;
 import com.unpar.scheduler.dto.penjadwalan.PresentasiTerjadwalDTO;
 import com.unpar.scheduler.dto.penjadwalan.RuanganOptionDTO;
+import com.unpar.scheduler.dto.penjadwalan.SemesterPenjadwalanContextDTO;
 import com.unpar.scheduler.dto.penjadwalan.SimpanPresentasiRequestDTO;
 import com.unpar.scheduler.service.ConflictScheduleException;
 import com.unpar.scheduler.service.PenjadwalanService;
@@ -40,10 +41,19 @@ public class PenjadwalanController {
         this.penjadwalanService = penjadwalanService;
     }
 
+    @GetMapping("/semester")
+    public ResponseEntity<SemesterPenjadwalanContextDTO> getSemesterContext(
+        @RequestParam(name = "semester", required = false) String semester
+    ) {
+        return ResponseEntity.ok(penjadwalanService.getSemesterContext(semester));
+    }
+
     @GetMapping("/kelas")
-    public ResponseEntity<List<KelasPenjadwalanDTO>> getDaftarKelas() {
+    public ResponseEntity<List<KelasPenjadwalanDTO>> getDaftarKelas(
+        @RequestParam(name = "semester", required = false) String semester
+    ) {
         String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
-        List<KelasPenjadwalanDTO> kelasList = penjadwalanService.getDaftarKelasDosen(resolvedDosenId);
+        List<KelasPenjadwalanDTO> kelasList = penjadwalanService.getDaftarKelasDosen(resolvedDosenId, semester);
         return ResponseEntity.ok(kelasList);
     }
 
@@ -65,14 +75,13 @@ public class PenjadwalanController {
     public ResponseEntity<MatriksMingguanResponseDTO> getMatriksMingguan(
         @RequestParam(name = "idKelas", required = false) Integer idKelas,
         @RequestParam(name = "idKelompok", required = false) Integer idKelompok,
-        @RequestParam(name = "mode", required = false, defaultValue = "REGULER") String mode,
         @RequestParam(name = "tanggalMulai", required = false)
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tanggalMulai,
         @RequestParam(name = "durasiMenit", required = false) Integer durasiMenit
     ) {
         String resolvedDosenId = AuthenticatedUserHelper.resolveDosenNidn();
         MatriksMingguanResponseDTO matriks = penjadwalanService.getMatriksMingguan(
-            idKelas, idKelompok, mode, tanggalMulai, resolvedDosenId, durasiMenit
+            idKelas, idKelompok, tanggalMulai, resolvedDosenId, durasiMenit
         );
         return ResponseEntity.ok(matriks);
     }

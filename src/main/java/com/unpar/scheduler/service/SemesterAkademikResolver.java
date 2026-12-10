@@ -1,9 +1,12 @@
 package com.unpar.scheduler.service;
 
+import com.unpar.scheduler.dto.kalender.SemesterOptionDTO;
 import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.PesertaKelasRepository;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 // Menentukan semester akademik aktif dari PostgreSQL (prioritas peserta_kelas mahasiswa, lalu mata_kuliah_buka).
@@ -56,6 +59,40 @@ public class SemesterAkademikResolver {
             }
         }
         return trimmed;
+    }
+
+    // Format dropdown konsisten dengan Portal Admin (mis. 26271 / 20261 -> "2026/2027 - Ganjil").
+    public static String formatSemesterDropdownLabel(String kodeSemester) {
+        if (kodeSemester == null || kodeSemester.isBlank()) {
+            return SEMESTER_BELUM_TERSEDIA;
+        }
+        String trimmed = kodeSemester.trim();
+        if (trimmed.length() == 5 && trimmed.chars().allMatch(Character::isDigit)) {
+            String termName = switch (trimmed.charAt(4)) {
+                case '1' -> "Ganjil";
+                case '2' -> "Genap";
+                case '3' -> "Pendek";
+                default -> null;
+            };
+            if (termName != null) {
+                int[] years = parseAcademicYears(trimmed);
+                return years[0] + "/" + years[1] + " - " + termName;
+            }
+        }
+        return trimmed;
+    }
+
+    public static List<SemesterOptionDTO> toSemesterOptions(List<String> rawSemesters) {
+        if (rawSemesters == null || rawSemesters.isEmpty()) {
+            return List.of();
+        }
+        return rawSemesters.stream()
+            .filter(s -> s != null && !s.isBlank())
+            .map(String::trim)
+            .distinct()
+            .sorted(Comparator.reverseOrder())
+            .map(kode -> new SemesterOptionDTO(kode, formatSemesterDropdownLabel(kode)))
+            .toList();
     }
 
     private static int[] parseAcademicYears(String code) {

@@ -18,6 +18,7 @@ import com.unpar.scheduler.model.entity.Presentasi;
 import com.unpar.scheduler.model.entity.Ujian;
 import com.unpar.scheduler.repository.DosenRepository;
 import com.unpar.scheduler.repository.KelasRepository;
+import com.unpar.scheduler.repository.MataKuliahBukaRepository;
 import com.unpar.scheduler.repository.PengawasUjianRepository;
 import com.unpar.scheduler.repository.PresentasiRepository;
 import com.unpar.scheduler.repository.UjianRepository;
@@ -69,6 +70,8 @@ class JadwalMengawasServiceTest {
     @Mock
     private KelasRepository kelasRepository;
     @Mock
+    private MataKuliahBukaRepository mataKuliahBukaRepository;
+    @Mock
     private PresentasiRepository presentasiRepository;
 
     private JadwalMengawasService service;
@@ -115,6 +118,7 @@ class JadwalMengawasServiceTest {
             ujianRepository,
             pengawasUjianRepository,
             kelasRepository,
+            mataKuliahBukaRepository,
             presentasiRepository
         );
         controller = new JadwalMengawasController(service);
@@ -192,6 +196,8 @@ class JadwalMengawasServiceTest {
         JadwalMengawasResponseDTO response = service.getJadwalMengawas(NIDN_BUDI);
 
         assertEquals(SEMESTER, response.semesterCode());
+        assertEquals(SEMESTER, response.selectedSemester());
+        assertTrue(response.isSemesterTerbaru());
         assertEquals("Semester Ganjil 2026/2027", response.semesterLabel());
         assertEquals(1, response.myProctoringList().size());
         assertEquals(10, response.myProctoringList().get(0).idUjian());
@@ -438,5 +444,67 @@ class JadwalMengawasServiceTest {
         when(pengawasUjianRepository.existsById(new PengawasUjianId(50, NIDN_BUDI))).thenReturn(false);
 
         assertThrows(IllegalArgumentException.class, () -> service.batalkanJadwalMengawas(NIDN_BUDI, 50));
+    }
+
+    @Test
+    void getJadwalMengawasSupportsLatestDefaultAndHistoricalSemesterScoping() {
+        MataKuliahBuka mkbOld = new MataKuliahBuka(99, mkRpl, OLD_SEMESTER, dosenBudi);
+        Ujian ujianOld = new Ujian(
+            91, mkbOld, "UAS", LocalDate.of(2026, 6, 15),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9099"
+        );
+
+        when(mataKuliahBukaRepository.findDistinctSemester()).thenReturn(List.of(OLD_SEMESTER, SEMESTER));
+        when(ujianRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(List.of(ujianAsdUts));
+        when(pengawasUjianRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(Collections.emptyList());
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN_BUDI, SEMESTER)).thenReturn(List.of(kelasAsd));
+        when(presentasiRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(Collections.emptyList());
+
+        when(ujianRepository.findBySemesterWithDetails(OLD_SEMESTER)).thenReturn(List.of(ujianOld));
+        when(pengawasUjianRepository.findBySemesterWithDetails(OLD_SEMESTER))
+            .thenReturn(List.of(new PengawasUjian(ujianOld, dosenBudi)));
+        when(kelasRepository.findKelasDosenPadaSemester(NIDN_BUDI, OLD_SEMESTER)).thenReturn(Collections.emptyList());
+        when(presentasiRepository.findBySemesterWithDetails(OLD_SEMESTER)).thenReturn(Collections.emptyList());
+
+        JadwalMengawasResponseDTO latestRes = service.getJadwalMengawas(NIDN_BUDI, null);
+        assertEquals(SEMESTER, latestRes.selectedSemester());
+        assertTrue(latestRes.isSemesterTerbaru());
+        assertEquals(2, latestRes.semesterOptions().size());
+        assertEquals(SEMESTER, latestRes.semesterOptions().get(0).kode());
+        assertEquals(1, latestRes.semesterExams().size());
+        assertEquals(10, latestRes.semesterExams().get(0).idUjian());
+
+        JadwalMengawasResponseDTO oldRes = service.getJadwalMengawas(NIDN_BUDI, OLD_SEMESTER);
+        assertEquals(OLD_SEMESTER, oldRes.selectedSemester());
+        assertFalse(oldRes.isSemesterTerbaru());
+        assertEquals(1, oldRes.semesterExams().size());
+        assertEquals(91, oldRes.semesterExams().get(0).idUjian());
+        assertEquals(1, oldRes.myProctoringList().size());
+    }
+
+    @Test
+    void mutationsOnHistoricalSemesterExamsAreRejected() {
+        MataKuliahBuka mkbOld = new MataKuliahBuka(99, mkRpl, OLD_SEMESTER, dosenBudi);
+        Ujian ujianOld = new Ujian(
+            91, mkbOld, "UAS", LocalDate.of(2026, 6, 15),
+            LocalTime.of(8, 0), LocalTime.of(10, 0), "Ruang 9099"
+        );
+
+        when(mataKuliahBukaRepository.findDistinctSemester()).thenReturn(List.of(SEMESTER, OLD_SEMESTER));
+        when(ujianRepository.findByIdWithDetails(91)).thenReturn(Optional.of(ujianOld));
+        when(pengawasUjianRepository.existsById(new PengawasUjianId(91, NIDN_BUDI))).thenReturn(true);
+
+        DosenException claimEx = assertThrows(DosenException.class, () ->
+            service.pilihJadwalMengawas(NIDN_BUDI, new PilihMengawasRequestDTO(91, false))
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, claimEx.getStatus());
+
+        DosenException cancelEx = assertThrows(DosenException.class, () ->
+            service.batalkanJadwalMengawas(NIDN_BUDI, 91)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, cancelEx.getStatus());
+
+        verify(pengawasUjianRepository, never()).save(any());
+        verify(pengawasUjianRepository, never()).deleteById(any());
     }
 }

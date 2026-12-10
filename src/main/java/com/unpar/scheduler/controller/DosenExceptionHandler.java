@@ -12,6 +12,7 @@ import java.util.Map;
     DosenDashboardController.class,
     JadwalPribadiDosenController.class,
     JadwalMengawasController.class,
+    KelompokController.class,
     PenjadwalanController.class
 })
 public class DosenExceptionHandler {

@@ -121,6 +121,84 @@ public interface KuliahRepository extends JpaRepository<Kuliah, Integer> {
         """)
     List<Kuliah> findBySemesterWithDetails(@Param("semester") String semester);
 
+    @Query("""
+        SELECT kul FROM Kuliah kul
+        JOIN FETCH kul.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        JOIN FETCH kul.dosenPengajar d
+        WHERE kul.hari = :hari
+          AND d.nomorIndukDosen IN :dosenIds
+          AND TRIM(mkb.semesterAkademik) = :semester
+        """)
+    List<Kuliah> findByHariAndDosenIdsAndSemesterWithDetails(
+        @Param("hari") Short hari,
+        @Param("dosenIds") Collection<String> dosenIds,
+        @Param("semester") String semester
+    );
+
+    @Query("""
+        SELECT kul FROM Kuliah kul
+        JOIN FETCH kul.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        JOIN FETCH kul.dosenPengajar d
+        WHERE kul.hari = :hari
+          AND k.idKelas IN :kelasIds
+          AND TRIM(mkb.semesterAkademik) = :semester
+        """)
+    List<Kuliah> findByHariAndKelasIdsAndSemesterWithDetails(
+        @Param("hari") Short hari,
+        @Param("kelasIds") Collection<Integer> kelasIds,
+        @Param("semester") String semester
+    );
+
+    @Query("""
+        SELECT kul FROM Kuliah kul
+        JOIN FETCH kul.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        JOIN FETCH kul.dosenPengajar d
+        WHERE kul.hari = :hari
+          AND LOWER(kul.ruangan) = LOWER(:ruangan)
+          AND TRIM(mkb.semesterAkademik) = :semester
+        """)
+    List<Kuliah> findByHariAndRuanganAndSemesterWithDetails(
+        @Param("hari") Short hari,
+        @Param("ruangan") String ruangan,
+        @Param("semester") String semester
+    );
+
+    @Query("""
+        SELECT kul FROM Kuliah kul
+        JOIN FETCH kul.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        JOIN FETCH kul.dosenPengajar d
+        WHERE d.nomorIndukDosen IN :dosenIds
+          AND TRIM(mkb.semesterAkademik) = :semester
+        ORDER BY kul.hari ASC, kul.jamMulai ASC
+        """)
+    List<Kuliah> findByDosenIdsAndSemesterWithDetails(
+        @Param("dosenIds") Collection<String> dosenIds,
+        @Param("semester") String semester
+    );
+
+    @Query("""
+        SELECT kul FROM Kuliah kul
+        JOIN FETCH kul.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        JOIN FETCH kul.dosenPengajar d
+        WHERE k.idKelas IN :kelasIds
+          AND TRIM(mkb.semesterAkademik) = :semester
+        ORDER BY kul.hari ASC, kul.jamMulai ASC
+        """)
+    List<Kuliah> findByKelasIdsAndSemesterWithDetails(
+        @Param("kelasIds") Collection<Integer> kelasIds,
+        @Param("semester") String semester
+    );
+
     boolean existsByDosenPengajar_NomorIndukDosen(String nomorIndukDosen);
 
     void deleteByKelas_IdKelas(Integer idKelas);

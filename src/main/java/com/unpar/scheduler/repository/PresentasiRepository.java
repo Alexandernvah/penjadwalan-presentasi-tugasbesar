@@ -122,6 +122,110 @@ public interface PresentasiRepository extends JpaRepository<Presentasi, Integer>
         """)
     List<Presentasi> findBySemesterWithDetails(@Param("semester") String semester);
 
+    @Query("""
+        SELECT p FROM Presentasi p
+        JOIN FETCH p.kelompok kel
+        JOIN FETCH kel.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE TRIM(mkb.semesterAkademik) = :semester
+          AND p.tanggal BETWEEN :startDate AND :endDate
+        ORDER BY p.tanggal ASC, p.jamMulai ASC
+        """)
+    List<Presentasi> findBySemesterAndTanggalBetweenWithDetails(
+        @Param("semester") String semester,
+        @Param("startDate") LocalDate startDate,
+        @Param("endDate") LocalDate endDate
+    );
+
+    @Query("""
+        SELECT p FROM Presentasi p
+        JOIN FETCH p.kelompok kel
+        JOIN FETCH kel.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE TRIM(mkb.semesterAkademik) = :semester
+          AND p.tanggal BETWEEN :startDate AND :endDate
+          AND k.idKelas IN :kelasIds
+        ORDER BY p.tanggal ASC, p.jamMulai ASC
+        """)
+    List<Presentasi> findBySemesterAndTanggalBetweenAndKelasIdsWithDetails(
+        @Param("semester") String semester,
+        @Param("startDate") LocalDate startDate,
+        @Param("endDate") LocalDate endDate,
+        @Param("kelasIds") Collection<Integer> kelasIds
+    );
+
+    @Query("""
+        SELECT p FROM Presentasi p
+        JOIN FETCH p.kelompok kel
+        JOIN FETCH kel.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE TRIM(mkb.semesterAkademik) = :semester
+          AND p.tanggal BETWEEN :startDate AND :endDate
+          AND kel.idKelompok IN (SELECT ak.kelompok.idKelompok FROM AnggotaKelompok ak WHERE ak.mahasiswa.npm = :npm)
+        ORDER BY p.tanggal ASC, p.jamMulai ASC
+        """)
+    List<Presentasi> findBySemesterAndTanggalBetweenAndMahasiswaNpm(
+        @Param("semester") String semester,
+        @Param("startDate") LocalDate startDate,
+        @Param("endDate") LocalDate endDate,
+        @Param("npm") String npm
+    );
+
+    @Query("""
+        SELECT p FROM Presentasi p
+        JOIN FETCH p.kelompok kel
+        JOIN FETCH kel.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE TRIM(mkb.semesterAkademik) = :semester
+          AND p.tanggal = :tanggal
+        """)
+    List<Presentasi> findBySemesterAndTanggalWithDetails(
+        @Param("semester") String semester,
+        @Param("tanggal") LocalDate tanggal
+    );
+
+    @Query("""
+        SELECT p FROM Presentasi p
+        JOIN FETCH p.kelompok kel
+        JOIN FETCH kel.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE TRIM(mkb.semesterAkademik) = :semester
+          AND p.tanggal = :tanggal
+          AND LOWER(p.ruangan) = LOWER(:ruangan)
+        """)
+    List<Presentasi> findBySemesterAndTanggalAndRuanganWithDetails(
+        @Param("semester") String semester,
+        @Param("tanggal") LocalDate tanggal,
+        @Param("ruangan") String ruangan
+    );
+
+    @Query("""
+        SELECT p FROM Presentasi p
+        JOIN FETCH p.kelompok kel
+        JOIN FETCH kel.kelas k
+        JOIN FETCH k.mataKuliahBuka mkb
+        JOIN FETCH mkb.matakuliah mk
+        WHERE TRIM(mkb.semesterAkademik) = :semester
+          AND p.tanggal = :tanggal
+          AND kel.idKelompok IN :kelompokIds
+        """)
+    List<Presentasi> findBySemesterAndTanggalAndKelompokIdsWithDetails(
+        @Param("semester") String semester,
+        @Param("tanggal") LocalDate tanggal,
+        @Param("kelompokIds") Collection<Integer> kelompokIds
+    );
+
+    @Query("""
+        SELECT MIN(p.tanggal) FROM Presentasi p
+        WHERE TRIM(p.kelompok.kelas.mataKuliahBuka.semesterAkademik) = :semester
+        """)
+    LocalDate findEarliestTanggalBySemester(@Param("semester") String semester);
+
     @Query("SELECT p.kelompok.idKelompok FROM Presentasi p WHERE p.kelompok.idKelompok IN :kelompokIds")
     List<Integer> findKelompokIdsYangTerjadwal(@Param("kelompokIds") Collection<Integer> kelompokIds);
 }

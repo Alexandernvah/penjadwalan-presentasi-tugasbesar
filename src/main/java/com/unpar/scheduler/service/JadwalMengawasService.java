@@ -5,6 +5,7 @@ import com.unpar.scheduler.dto.jadwalmengawas.JadwalMengawasActionResponseDTO;
 import com.unpar.scheduler.dto.jadwalmengawas.JadwalMengawasResponseDTO;
 import com.unpar.scheduler.dto.jadwalmengawas.PilihMengawasRequestDTO;
 import com.unpar.scheduler.dto.jadwalmengawas.UjianMengawasItemDTO;
+import com.unpar.scheduler.dto.kalender.SemesterOptionDTO;
 import com.unpar.scheduler.model.entity.Dosen;
 import com.unpar.scheduler.model.entity.Kelas;
 import com.unpar.scheduler.model.entity.Kelompok;
@@ -16,6 +17,7 @@ import com.unpar.scheduler.model.entity.Presentasi;
 import com.unpar.scheduler.model.entity.Ujian;
 import com.unpar.scheduler.repository.DosenRepository;
 import com.unpar.scheduler.repository.KelasRepository;
+import com.unpar.scheduler.repository.MataKuliahBukaRepository;
 import com.unpar.scheduler.repository.PengawasUjianRepository;
 import com.unpar.scheduler.repository.PresentasiRepository;
 import com.unpar.scheduler.repository.UjianRepository;
@@ -51,6 +53,7 @@ public class JadwalMengawasService {
     private final UjianRepository ujianRepository;
     private final PengawasUjianRepository pengawasUjianRepository;
     private final KelasRepository kelasRepository;
+    private final MataKuliahBukaRepository mataKuliahBukaRepository;
     private final PresentasiRepository presentasiRepository;
 
     public JadwalMengawasService(
@@ -58,28 +61,60 @@ public class JadwalMengawasService {
         UjianRepository ujianRepository,
         PengawasUjianRepository pengawasUjianRepository,
         KelasRepository kelasRepository,
+        MataKuliahBukaRepository mataKuliahBukaRepository,
         PresentasiRepository presentasiRepository
     ) {
         this.dosenRepository = dosenRepository;
         this.ujianRepository = ujianRepository;
         this.pengawasUjianRepository = pengawasUjianRepository;
         this.kelasRepository = kelasRepository;
+        this.mataKuliahBukaRepository = mataKuliahBukaRepository;
         this.presentasiRepository = presentasiRepository;
     }
 
     @Transactional(readOnly = true)
     public JadwalMengawasResponseDTO getJadwalMengawas(String nidn) {
+        return getJadwalMengawas(nidn, null);
+    }
+
+    @Transactional(readOnly = true)
+    public JadwalMengawasResponseDTO getJadwalMengawas(String nidn, String requestedSemester) {
         String targetNidn = normalizeNidn(nidn);
-        Optional<String> semesterOpt = resolveActiveSemesterCode();
-        if (semesterOpt.isEmpty()) {
+        List<SemesterOptionDTO> semesterOptions = SemesterAkademikResolver.toSemesterOptions(
+            mataKuliahBukaRepository.findDistinctSemester()
+        );
+        Optional<String> latestOpt;
+        if (!semesterOptions.isEmpty()) {
+            latestOpt = Optional.of(semesterOptions.get(0).kode());
+        } else {
+            latestOpt = resolveLatestSemesterFallback();
+        }
+
+        String activeSemester;
+        if (requestedSemester != null && !requestedSemester.isBlank()) {
+            activeSemester = requestedSemester.trim();
+        } else {
+            activeSemester = latestOpt.orElse(null);
+        }
+
+        if (activeSemester == null || activeSemester.isEmpty()) {
             return new JadwalMengawasResponseDTO(
                 DosenDashboardService.formatSemesterLabel(null),
                 null,
+                null,
+                true,
+                semesterOptions,
                 Collections.emptyList(),
                 Collections.emptyList()
             );
         }
-        String activeSemester = semesterOpt.get();
+
+        boolean isSemesterTerbaru;
+        if (latestOpt.isEmpty()) {
+            isSemesterTerbaru = true;
+        } else {
+            isSemesterTerbaru = latestOpt.get().equals(activeSemester);
+        }
         String semesterLabel = DosenDashboardService.formatSemesterLabel(activeSemester);
 
         List<Ujian> exams = new ArrayList<>(ujianRepository.findBySemesterWithDetails(activeSemester));
@@ -167,6 +202,9 @@ public class JadwalMengawasService {
         return new JadwalMengawasResponseDTO(
             semesterLabel,
             activeSemester,
+            activeSemester,
+            isSemesterTerbaru,
+            semesterOptions,
             myProctoringList,
             semesterExams
         );
@@ -179,6 +217,7 @@ public class JadwalMengawasService {
         }
 
         Ujian ujian = resolveUjian(request.idUjian());
+        ensureSemesterTerbaru(ujian);
         Dosen dosen = resolveDosen(targetNidn, "Data dosen tidak ditemukan.");
 
         if (isDosenAssignedToUjian(ujian.getIdUjian(), targetNidn)) {
@@ -217,6 +256,10 @@ public class JadwalMengawasService {
         if (!isDosenAssignedToUjian(idUjian, targetNidn)) {
             throw new IllegalArgumentException("Anda belum terdaftar sebagai pengawas pada ujian ini.");
         }
+
+        ujianRepository.findByIdWithDetails(idUjian)
+            .or(() -> ujianRepository.findById(idUjian))
+            .ifPresent(this::ensureSemesterTerbaru);
 
         removeProctorAssignment(idUjian, targetNidn);
         return new JadwalMengawasActionResponseDTO(
@@ -421,8 +464,34 @@ public class JadwalMengawasService {
         pengawasUjianRepository.deleteById(new PengawasUjianId(idUjian, nidn));
     }
 
+    private void ensureSemesterTerbaru(Ujian ujian) {
+        if (ujian == null || ujian.getMataKuliahBuka() == null || ujian.getMataKuliahBuka().getSemesterAkademik() == null) {
+            return;
+        }
+        String examSemester = ujian.getMataKuliahBuka().getSemesterAkademik().trim();
+        if (examSemester.isEmpty()) {
+            return;
+        }
+        Optional<String> latest = resolveActiveSemesterCode();
+        if (latest.isPresent() && !latest.get().equals(examSemester)) {
+            throw DosenException.badRequest(
+                "Semester lampau bersifat hanya-baca. Pengelolaan jadwal mengawas hanya dapat dilakukan pada semester terbaru."
+            );
+        }
+    }
+
     /** Semester aktif = semester terbaru pada mata kuliah yang dibuka (sama dengan halaman admin dan mahasiswa). */
     private Optional<String> resolveActiveSemesterCode() {
+        List<SemesterOptionDTO> options = SemesterAkademikResolver.toSemesterOptions(
+            mataKuliahBukaRepository.findDistinctSemester()
+        );
+        if (!options.isEmpty()) {
+            return Optional.of(options.get(0).kode());
+        }
+        return resolveLatestSemesterFallback();
+    }
+
+    private Optional<String> resolveLatestSemesterFallback() {
         return kelasRepository.findLatestSemesterOverall()
             .map(String::trim)
             .filter(code -> !code.isEmpty());

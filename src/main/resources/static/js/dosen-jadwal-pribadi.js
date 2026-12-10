@@ -32,6 +32,8 @@
     });
   }
 
+  const selectSemester = document.getElementById('select-semester-jp');
+
   const filterButtons = document.querySelectorAll('.jp-segmented-btn');
   const filterCountSemua = document.getElementById('filter-count-semua');
   const filterCountUjian = document.getElementById('filter-count-ujian');
@@ -78,6 +80,7 @@
   const detailAnggota = document.getElementById('detail-anggota');
 
   let activeFilter = 'SEMUA';
+  let activeSemester = '';
   let activeStudents = [];
   let lastFocusedElement = null;
 
@@ -455,6 +458,23 @@
     });
   });
 
+  function updateSemesterDropdown(daftarSemester, selectedKode) {
+    if (!selectSemester) return;
+    clear(selectSemester);
+    const list = Array.isArray(daftarSemester) ? daftarSemester : [];
+    if (!list.length) {
+      selectSemester.add(new Option('Semester belum tersedia', ''));
+      return;
+    }
+    list.forEach(function (opt) {
+      selectSemester.add(new Option(opt.label, opt.kode));
+    });
+    selectSemester.value = selectedKode || list[0].kode;
+    if (!selectSemester.value) {
+      selectSemester.selectedIndex = 0;
+    }
+  }
+
   function showError(message) {
     errorText.textContent = message;
     errorBanner.classList.remove('hidden');
@@ -466,8 +486,13 @@
 
   async function loadJadwalPribadi() {
     try {
+      const url = activeSemester
+        ? ('/api/dosen/jadwal-pribadi?semester=' + encodeURIComponent(activeSemester))
+        : '/api/dosen/jadwal-pribadi';
+
       // Identitas dosen ditentukan server dari sesi login.
-      const response = await fetch('/api/dosen/jadwal-pribadi', {
+      const response = await fetch(url, {
+        cache: 'no-store',
         headers: { 'Accept': 'application/json' }
       });
       if (!response.ok) {
@@ -478,6 +503,9 @@
 
       const data = await response.json();
       hideError();
+
+      if (data.semesterKode) activeSemester = data.semesterKode;
+      updateSemesterDropdown(data.daftarSemester, data.semesterKode);
 
       const rutin = data.jadwalRutin || [];
       const ujian = data.jadwalUjian || [];
@@ -500,10 +528,28 @@
     }
   }
 
-  applyFilter(activeFilter);
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', loadJadwalPribadi);
-  } else {
+  if (selectSemester) {
+    selectSemester.addEventListener('change', function () {
+      activeSemester = this.value || '';
+      loadJadwalPribadi();
+    });
+  }
+
+  function resetAndLoad() {
+    activeSemester = '';
+    if (selectSemester) selectSemester.value = '';
     loadJadwalPribadi();
   }
+
+  applyFilter(activeFilter);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', resetAndLoad);
+  } else {
+    resetAndLoad();
+  }
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) {
+      resetAndLoad();
+    }
+  });
 })();
