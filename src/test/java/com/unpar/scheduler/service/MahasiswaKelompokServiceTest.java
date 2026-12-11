@@ -46,6 +46,7 @@ import static org.mockito.Mockito.when;
 class MahasiswaKelompokServiceTest {
 
     private static final String SEMESTER = "26271";
+    private static final String SEMESTER_BARU = "27282";
     private static final String NPM = "6182201001";
 
     @Mock
@@ -71,9 +72,7 @@ class MahasiswaKelompokServiceTest {
 
     @BeforeEach
     void setUp() {
-        SemesterAkademikResolver semesterResolver = new SemesterAkademikResolver(kelasRepository, pesertaKelasRepository);
         service = new MahasiswaKelompokService(
-            semesterResolver,
             pesertaKelasRepository,
             kelasRepository,
             kelompokRepository,
@@ -88,26 +87,26 @@ class MahasiswaKelompokServiceTest {
         Dosen dosen = new Dosen("1975031501", "Dr. Budi Santoso", new Akun());
         kelasAlgoritma = new Kelas(
             101,
-            new MataKuliahBuka(1, new MataKuliah("IF2110", "Algoritma dan Struktur Data", (short) 4), SEMESTER, dosen),
+            new MataKuliahBuka(1, new MataKuliah("IF2110", "Algoritma dan Struktur Data", Short.valueOf("4")), SEMESTER, dosen),
             "A",
             dosen
         );
         kelasJaringan = new Kelas(
             102,
-            new MataKuliahBuka(2, new MataKuliah("IF3130", "Jaringan Komputer", (short) 3), SEMESTER, dosen),
+            new MataKuliahBuka(2, new MataKuliah("IF3130", "Jaringan Komputer", Short.valueOf("3")), SEMESTER, dosen),
             "B",
             dosen
         );
 
-        kelompok1 = new Kelompok(1, kelasAlgoritma, (short) 1, (short) 2, "Pohon Berimbang", (short) 30);
-        kelompok2 = new Kelompok(2, kelasAlgoritma, (short) 2, (short) 1, "Graf Terpendek", (short) 30);
-        kelompok3 = new Kelompok(3, kelasAlgoritma, (short) 3, (short) 3, null, (short) 30);
+        kelompok1 = new Kelompok(1, kelasAlgoritma, Short.valueOf("1"), Short.valueOf("2"), "Pohon Berimbang", Short.valueOf("30"));
+        kelompok2 = new Kelompok(2, kelasAlgoritma, Short.valueOf("2"), Short.valueOf("1"), "Graf Terpendek", Short.valueOf("30"));
+        kelompok3 = new Kelompok(3, kelasAlgoritma, Short.valueOf("3"), Short.valueOf("3"), null, Short.valueOf("30"));
 
-        lenient().when(pesertaKelasRepository.findLatestSemesterByMahasiswaNpm(NPM)).thenReturn(Optional.of(SEMESTER));
+        lenient().when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(SEMESTER));
     }
 
     @Test
-    void getMataKuliahDiambilReturnsSortedEnrolledClassesAndHandlesEmpty() {
+    void getMataKuliahDiambilReturnsSortedEnrolledClassesWithSemesterLabelAndHandlesEmpty() {
         when(pesertaKelasRepository.findByNpmAndSemesterWithDetails(NPM, SEMESTER))
             .thenReturn(List.of(
                 new PesertaKelas(2, currentStudent, kelasJaringan),
@@ -116,13 +115,31 @@ class MahasiswaKelompokServiceTest {
 
         KelompokMataKuliahResponseDTO res = service.getMataKuliahDiambil(currentStudent);
         assertEquals("Dimas Pratama", res.namaMahasiswa());
+        assertEquals(SEMESTER, res.semesterTerbaru());
+        assertEquals("2026/2027 - Ganjil", res.semesterLabel());
         assertEquals(2, res.daftarKelasDiambil().size());
         assertEquals("IF2110 - Algoritma dan Struktur Data (Kelas A)", res.daftarKelasDiambil().get(0).label());
         assertEquals("IF3130 - Jaringan Komputer (Kelas B)", res.daftarKelasDiambil().get(1).label());
 
-        when(pesertaKelasRepository.findLatestSemesterByMahasiswaNpm(NPM)).thenReturn(Optional.empty());
         when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.empty());
-        assertTrue(service.getMataKuliahDiambil(currentStudent).daftarKelasDiambil().isEmpty());
+        KelompokMataKuliahResponseDTO emptyRes = service.getMataKuliahDiambil(currentStudent);
+        assertNull(emptyRes.semesterTerbaru());
+        assertEquals("Semester Belum Tersedia", emptyRes.semesterLabel());
+        assertTrue(emptyRes.daftarKelasDiambil().isEmpty());
+    }
+
+    @Test
+    void getMataKuliahDiambilScopesStrictlyToNewestSemesterWhenNewSemesterOpens() {
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(" " + SEMESTER_BARU + " "));
+        when(pesertaKelasRepository.findByNpmAndSemesterWithDetails(NPM, SEMESTER_BARU)).thenReturn(List.of());
+
+        KelompokMataKuliahResponseDTO res = service.getMataKuliahDiambil(currentStudent);
+
+        assertEquals(SEMESTER_BARU, res.semesterTerbaru());
+        assertEquals("2027/2028 - Genap", res.semesterLabel());
+        assertTrue(res.daftarKelasDiambil().isEmpty());
+        verify(pesertaKelasRepository, never()).findLatestSemesterByMahasiswaNpm(any());
+        verify(pesertaKelasRepository, never()).findByNpmAndSemesterWithDetails(NPM, SEMESTER);
     }
 
     @Test
@@ -145,7 +162,7 @@ class MahasiswaKelompokServiceTest {
         DaftarKelompokKelasResponseDTO dto = service.getDaftarKelompok(currentStudent, 101);
 
         assertEquals(1, dto.idKelompokTerdaftar());
-        assertEquals((short) 1, dto.noKelompokTerdaftar());
+        assertEquals(Short.valueOf("1"), dto.noKelompokTerdaftar());
         assertEquals(3, dto.daftarKelompok().size());
 
         KelompokTersediaDTO k1 = dto.daftarKelompok().get(0);
@@ -165,6 +182,32 @@ class MahasiswaKelompokServiceTest {
         assertEquals("Tersedia", k3.statusLabel());
         assertFalse(k3.isPenuh());
         assertTrue(k3.daftarAnggota().isEmpty());
+    }
+
+    @Test
+    void getDaftarKelompokAndMutationsRejectClassOutsideNewestSemester() {
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(SEMESTER_BARU));
+        when(kelasRepository.findByIdWithDetails(101)).thenReturn(Optional.of(kelasAlgoritma));
+        when(kelompokRepository.findByIdForUpdate(3)).thenReturn(Optional.of(kelompok3));
+
+        MahasiswaException listErr = assertThrows(
+            MahasiswaException.class,
+            () -> service.getDaftarKelompok(currentStudent, 101)
+        );
+        MahasiswaException joinErr = assertThrows(
+            MahasiswaException.class,
+            () -> service.gabungKelompok(currentStudent, 3)
+        );
+        MahasiswaException leaveErr = assertThrows(
+            MahasiswaException.class,
+            () -> service.keluarKelompok(currentStudent, 3)
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, listErr.getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, joinErr.getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, leaveErr.getStatus());
+        verify(anggotaKelompokRepository, never()).saveAndFlush(any());
+        verify(anggotaKelompokRepository, never()).delete(any());
     }
 
     @Test

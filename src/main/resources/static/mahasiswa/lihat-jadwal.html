@@ -13,55 +13,9 @@
   <main class="dosen-content" id="main-content">
     <div class="mhs-page-header">
       <h1 class="mhs-page-title">Lihat Jadwal</h1>
-
-      <div class="dosen-semester-control">
-        <label for="filter-semester-mhs" class="dosen-semester-label">Semester</label>
-        <select id="filter-semester-mhs" class="dosen-semester-select" autocomplete="off">
-          <option value="">Memuat semester...</option>
-        </select>
-      </div>
     </div>
 
     <div id="page-banner" class="mhs-banner"></div>
-
-    <section id="mhs-kalender-section" class="cal-week-section" aria-labelledby="title-mhs-kalender">
-      <div class="cal-week-header">
-        <div class="cal-week-title-group">
-          <h2 id="title-mhs-kalender" class="cal-week-title">Kalender Pekanan</h2>
-          <span id="mhs-badge-status-pekan" class="jadwal-week-status-badge status-perkuliahan">Pekan Perkuliahan</span>
-        </div>
-
-        <div class="jadwal-jump-controls">
-          <label for="mhs-input-tanggal" class="jp-visually-hidden">Pilih tanggal pekan</label>
-          <input type="date" id="mhs-input-tanggal" class="jadwal-date-input" aria-label="Lompat ke tanggal pekan">
-          <button type="button" id="mhs-btn-minggu-ini" class="btn-week-jump">Minggu Ini</button>
-          <button type="button" id="mhs-btn-awal-uts" class="btn-week-jump is-exam-jump hidden">Awal UTS</button>
-          <button type="button" id="mhs-btn-awal-uas" class="btn-week-jump is-exam-jump hidden">Awal UAS</button>
-        </div>
-      </div>
-
-      <div class="cal-week-nav-row">
-        <button type="button" id="mhs-btn-pekan-sebelumnya" class="btn-week-nav">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="15 18 9 12 15 6"></polyline>
-          </svg>
-          <span>Pekan Sebelumnya</span>
-        </button>
-
-        <span id="mhs-label-rentang-pekan" class="jadwal-week-range-label">Memuat rentang pekan...</span>
-
-        <button type="button" id="mhs-btn-pekan-selanjutnya" class="btn-week-nav">
-          <span>Pekan Selanjutnya</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg>
-        </button>
-      </div>
-
-      <div id="mhs-kalender-grid" class="cal-week-grid" aria-live="polite">
-        <div class="cal-week-loading">Memuat kalender pekanan...</div>
-      </div>
-    </section>
 
     <h2 class="mhs-section-heading">Daftar Presentasi Tugas Besar</h2>
     <div id="jadwal-content" aria-live="polite"></div>

@@ -5,6 +5,18 @@
   const el = portal.el;
   const root = document.getElementById('dashboard-content');
   const banner = document.getElementById('page-banner');
+  const semesterBadge = document.getElementById('active-semester-badge');
+
+  function showActiveSemester(label) {
+    if (!semesterBadge) return;
+    if (label && label.trim()) {
+      semesterBadge.textContent = 'Semester Aktif: ' + label.trim();
+      semesterBadge.classList.remove('hidden');
+    } else {
+      semesterBadge.textContent = '';
+      semesterBadge.classList.add('hidden');
+    }
+  }
 
   function iconHeading(iconName, headingId, title) {
     const heading = el('div', 'mhs-card-heading');
@@ -134,6 +146,7 @@
       const dashboard = await API.get('/api/mahasiswa/dashboard');
       if (!dashboard) return;
       portal.showIdentity(dashboard);
+      showActiveSemester(dashboard.semesterLabel);
       render(dashboard);
     } catch (err) {
       portal.clear(root);

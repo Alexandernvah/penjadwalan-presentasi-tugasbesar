@@ -281,4 +281,19 @@ class MahasiswaJadwalServiceTest {
         assertEquals("2026-10-05", res.kalenderPekanan().agendaList().get(0).tanggal());
         verify(ujianRepository, never()).findBySemesterAndTanggalBetweenForMahasiswaNpm(any(), any(), any(), any());
     }
+
+    @Test
+    void defaultCallWithoutSemesterAutomaticallyUsesNewestSemester() {
+        when(mataKuliahBukaRepository.findDistinctSemester()).thenReturn(List.of("27282", "26271"));
+        when(pesertaKelasRepository.findByNpmAndSemesterWithDetails(NPM, "27282")).thenReturn(List.of());
+        when(ujianRepository.findRentangTanggalUjianBySemester("27282")).thenReturn(List.of());
+
+        MahasiswaJadwalResponseDTO res = service.getJadwal(currentStudent, null, null, HARI_INI);
+
+        assertEquals("27282", res.semesterKode());
+        assertEquals("Semester Genap 2027/2028", res.semesterAkademikLabel());
+        assertTrue(res.isSemesterTerbaru());
+        assertTrue(res.daftarJadwal().isEmpty());
+        verify(pesertaKelasRepository, never()).findByNpmAndSemesterWithDetails(NPM, "26271");
+    }
 }

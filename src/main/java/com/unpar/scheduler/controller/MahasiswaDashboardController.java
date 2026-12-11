@@ -2,6 +2,7 @@ package com.unpar.scheduler.controller;
 
 import com.unpar.scheduler.dto.mahasiswa.MahasiswaContextDTO;
 import com.unpar.scheduler.dto.mahasiswa.MahasiswaDashboardDTO;
+import com.unpar.scheduler.model.entity.Mahasiswa;
 import com.unpar.scheduler.service.MahasiswaDashboardService;
 import com.unpar.scheduler.service.MahasiswaResolver;
 import org.springframework.http.ResponseEntity;
@@ -29,13 +30,13 @@ public class MahasiswaDashboardController {
 
     @GetMapping("/context")
     public ResponseEntity<MahasiswaContextDTO> getContext(Authentication authentication) {
-        var mahasiswa = mahasiswaResolver.resolve(authentication);
+        Mahasiswa mahasiswa = mahasiswaResolver.resolve(authentication);
         return ResponseEntity.ok(mahasiswaDashboardService.getContext(mahasiswa));
     }
 
     @GetMapping("/dashboard")
     public ResponseEntity<MahasiswaDashboardDTO> getDashboard(Authentication authentication) {
-        var mahasiswa = mahasiswaResolver.resolve(authentication);
+        Mahasiswa mahasiswa = mahasiswaResolver.resolve(authentication);
         return ResponseEntity.ok(mahasiswaDashboardService.getDashboard(mahasiswa, LocalDateTime.now()));
     }
 }

@@ -39,9 +39,13 @@ public interface PesertaKelasRepository extends JpaRepository<PesertaKelas, Inte
         JOIN FETCH mkb.matakuliah mk
         LEFT JOIN FETCH k.penanggungJawab pj
         LEFT JOIN FETCH mkb.koordinator koord
-        WHERE pk.mahasiswa.npm = :npm AND mkb.semesterAkademik = :semester
+        WHERE pk.mahasiswa.npm = :npm
+          AND mkb.semesterAkademik = :semesterTerbaru
         """)
-    List<PesertaKelas> findByNpmAndSemesterWithDetails(@Param("npm") String npm, @Param("semester") String semester);
+    List<PesertaKelas> findByNpmAndSemesterWithDetails(
+        @Param("npm") String npm,
+        @Param("semesterTerbaru") String semesterTerbaru
+    );
 
     @Query("""
         SELECT MAX(mkb.semesterAkademik) FROM PesertaKelas pk

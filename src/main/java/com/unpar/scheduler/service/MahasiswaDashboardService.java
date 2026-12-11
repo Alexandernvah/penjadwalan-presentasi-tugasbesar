@@ -9,18 +9,20 @@ import com.unpar.scheduler.model.entity.Mahasiswa;
 import com.unpar.scheduler.model.entity.MataKuliah;
 import com.unpar.scheduler.model.entity.PesertaKelas;
 import com.unpar.scheduler.model.entity.Presentasi;
+import com.unpar.scheduler.repository.KelasRepository;
 import com.unpar.scheduler.repository.PesertaKelasRepository;
 import com.unpar.scheduler.repository.PresentasiRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// Merangkum status input mata kuliah dan jadwal presentasi terdekat milik mahasiswa pada semester aktif.
+// Merangkum status input mata kuliah dan jadwal presentasi terdekat milik mahasiswa pada semester terbaru.
 @Service
 @Transactional(readOnly = true)
 public class MahasiswaDashboardService {
@@ -32,18 +34,18 @@ public class MahasiswaDashboardService {
         .comparing((Presentasi presentasi) -> LocalDateTime.of(presentasi.getTanggal(), presentasi.getJamMulai()))
         .thenComparing(Presentasi::getIdPresentasi, Comparator.nullsLast(Comparator.naturalOrder()));
 
-    private final SemesterAkademikResolver semesterAkademikResolver;
+    private final KelasRepository kelasRepository;
     private final PesertaKelasRepository pesertaKelasRepository;
     private final PresentasiRepository presentasiRepository;
     private final NamaDosenPengajarResolver namaDosenPengajarResolver;
 
     public MahasiswaDashboardService(
-        SemesterAkademikResolver semesterAkademikResolver,
+        KelasRepository kelasRepository,
         PesertaKelasRepository pesertaKelasRepository,
         PresentasiRepository presentasiRepository,
         NamaDosenPengajarResolver namaDosenPengajarResolver
     ) {
-        this.semesterAkademikResolver = semesterAkademikResolver;
+        this.kelasRepository = kelasRepository;
         this.pesertaKelasRepository = pesertaKelasRepository;
         this.presentasiRepository = presentasiRepository;
         this.namaDosenPengajarResolver = namaDosenPengajarResolver;
@@ -51,58 +53,130 @@ public class MahasiswaDashboardService {
 
     public MahasiswaContextDTO getContext(Mahasiswa mahasiswa) {
         String npmBersih = mahasiswa.getNpm().trim();
-        String labelSemester = SemesterAkademikResolver.formatSemesterLabel(
-            semesterAkademikResolver.resolveActiveSemesterForMahasiswa(npmBersih).orElse(null)
-        );
+        String semesterTerbaru = ambilSemesterTerbaru();
+        String labelSemester = SemesterAkademikResolver.formatSemesterLabel(semesterTerbaru);
         return new MahasiswaContextDTO(mahasiswa.getNama(), npmBersih, labelSemester);
     }
 
     public MahasiswaDashboardDTO getDashboard(Mahasiswa mahasiswa, LocalDateTime sekarang) {
         String npmBersih = mahasiswa.getNpm().trim();
-        Optional<String> semester = semesterAkademikResolver.resolveActiveSemesterForMahasiswa(npmBersih);
-        String labelSemester = SemesterAkademikResolver.formatSemesterLabel(semester.orElse(null));
-        if (semester.isEmpty()) {
-            return new MahasiswaDashboardDTO(mahasiswa.getNama(), npmBersih, labelSemester, false, List.of(), null);
+        String semesterTerbaru = ambilSemesterTerbaru();
+        String labelSemester = SemesterAkademikResolver.formatSemesterLabel(semesterTerbaru);
+        String semesterLabel = SemesterAkademikResolver.formatSemesterDropdownLabel(semesterTerbaru);
+        if (semesterTerbaru == null) {
+            return new MahasiswaDashboardDTO(
+                mahasiswa.getNama(),
+                npmBersih,
+                labelSemester,
+                null,
+                semesterLabel,
+                false,
+                List.of(),
+                null
+            );
         }
 
-        List<PesertaKelas> peserta = pesertaKelasRepository.findByNpmAndSemesterWithDetails(mahasiswa.getNpm(), semester.get());
+        List<PesertaKelas> peserta = pesertaKelasRepository
+            .findByNpmAndSemesterWithDetails(mahasiswa.getNpm(), semesterTerbaru);
+        boolean sudahInputMatkul;
         if (peserta.isEmpty()) {
-            return new MahasiswaDashboardDTO(mahasiswa.getNama(), npmBersih, labelSemester, false, List.of(), null);
+            sudahInputMatkul = false;
+        } else {
+            sudahInputMatkul = true;
         }
 
-        List<Kelas> daftarKelas = peserta.stream().map(PesertaKelas::getKelas).toList();
-        Map<Integer, String> dosenPerKelas = namaDosenPengajarResolver.resolve(daftarKelas);
-        List<MatkulDiambilDTO> matkulDiambil = daftarKelas.stream()
-            .sorted(Comparator.comparing(kelas -> kelas.getMataKuliahBuka().getMatakuliah().getIdMatkul()))
-            .map(kelas -> {
-                MataKuliah matkul = kelas.getMataKuliahBuka().getMatakuliah();
-                return new MatkulDiambilDTO(
-                    kelas.getIdKelas(),
-                    matkul.getIdMatkul(),
-                    matkul.getNama(),
-                    kelas.getKodeKelas(),
-                    dosenPerKelas.getOrDefault(kelas.getIdKelas(), NamaDosenPengajarResolver.TANPA_DOSEN)
-                );
-            })
-            .toList();
+        if (!sudahInputMatkul) {
+            return new MahasiswaDashboardDTO(
+                mahasiswa.getNama(),
+                npmBersih,
+                labelSemester,
+                semesterTerbaru,
+                semesterLabel,
+                false,
+                List.of(),
+                null
+            );
+        }
 
-        JadwalPresentasiTerdekatDTO jadwal = pilihJadwalTerdekat(
-            presentasiRepository.findByMahasiswaNpmAndSemester(mahasiswa.getNpm(), semester.get()), sekarang
+        List<Kelas> daftarKelas = new ArrayList<>();
+        for (PesertaKelas item : peserta) {
+            daftarKelas.add(item.getKelas());
+        }
+        daftarKelas.sort(Comparator.comparing(kelas -> kelas.getMataKuliahBuka().getMatakuliah().getIdMatkul()));
+
+        Map<Integer, String> dosenPerKelas = namaDosenPengajarResolver.resolve(daftarKelas);
+        List<MatkulDiambilDTO> matkulDiambil = new ArrayList<>();
+        for (Kelas kelas : daftarKelas) {
+            MataKuliah matkul = kelas.getMataKuliahBuka().getMatakuliah();
+            String namaDosen = dosenPerKelas.getOrDefault(
+                kelas.getIdKelas(),
+                NamaDosenPengajarResolver.TANPA_DOSEN
+            );
+            matkulDiambil.add(new MatkulDiambilDTO(
+                kelas.getIdKelas(),
+                matkul.getIdMatkul(),
+                matkul.getNama(),
+                kelas.getKodeKelas(),
+                namaDosen
+            ));
+        }
+
+        List<Presentasi> presentasiSemesterIni = presentasiRepository
+            .findByMahasiswaNpmAndSemester(mahasiswa.getNpm(), semesterTerbaru);
+        JadwalPresentasiTerdekatDTO jadwal = pilihJadwalTerdekat(presentasiSemesterIni, sekarang);
+        return new MahasiswaDashboardDTO(
+            mahasiswa.getNama(),
+            npmBersih,
+            labelSemester,
+            semesterTerbaru,
+            semesterLabel,
+            true,
+            matkulDiambil,
+            jadwal
         );
-        return new MahasiswaDashboardDTO(mahasiswa.getNama(), npmBersih, labelSemester, true, matkulDiambil, jadwal);
+    }
+
+    private String ambilSemesterTerbaru() {
+        Optional<String> hasilSemester = kelasRepository.findLatestSemesterOverall();
+        if (hasilSemester.isEmpty()) {
+            return null;
+        }
+        String nilaiSemester = hasilSemester.get();
+        if (nilaiSemester == null) {
+            return null;
+        }
+        String semesterTerbaru = nilaiSemester.trim();
+        if (semesterTerbaru.isEmpty()) {
+            return null;
+        }
+        return semesterTerbaru;
     }
 
     // Presentasi yang belum berakhir dan paling awal diutamakan; bila semuanya sudah lewat, tampilkan yang terakhir.
     private JadwalPresentasiTerdekatDTO pilihJadwalTerdekat(List<Presentasi> daftarPresentasi, LocalDateTime sekarang) {
-        Optional<Presentasi> akanDatang = daftarPresentasi.stream()
-            .filter(presentasi -> !LocalDateTime.of(presentasi.getTanggal(), presentasi.getJamSelesai()).isBefore(sekarang))
-            .min(BERDASARKAN_WAKTU_MULAI);
-        if (akanDatang.isPresent()) {
-            return toDto(akanDatang.get(), STATUS_AKAN_DATANG);
+        Presentasi akanDatangTerdekat = null;
+        Presentasi selesaiTerakhir = null;
+
+        for (Presentasi presentasi : daftarPresentasi) {
+            LocalDateTime waktuSelesai = LocalDateTime.of(presentasi.getTanggal(), presentasi.getJamSelesai());
+            if (!waktuSelesai.isBefore(sekarang)) {
+                if (akanDatangTerdekat == null || BERDASARKAN_WAKTU_MULAI.compare(presentasi, akanDatangTerdekat) < 0) {
+                    akanDatangTerdekat = presentasi;
+                }
+            } else {
+                if (selesaiTerakhir == null || BERDASARKAN_WAKTU_MULAI.compare(presentasi, selesaiTerakhir) > 0) {
+                    selesaiTerakhir = presentasi;
+                }
+            }
         }
-        return daftarPresentasi.stream().max(BERDASARKAN_WAKTU_MULAI)
-            .map(presentasi -> toDto(presentasi, STATUS_SELESAI))
-            .orElse(null);
+
+        if (akanDatangTerdekat != null) {
+            return toDto(akanDatangTerdekat, STATUS_AKAN_DATANG);
+        }
+        if (selesaiTerakhir != null) {
+            return toDto(selesaiTerakhir, STATUS_SELESAI);
+        }
+        return null;
     }
 
     private JadwalPresentasiTerdekatDTO toDto(Presentasi presentasi, String status) {

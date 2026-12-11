@@ -2,6 +2,7 @@ package com.unpar.scheduler.controller;
 
 import com.unpar.scheduler.dto.mahasiswa.MatkulMahasiswaResponseDTO;
 import com.unpar.scheduler.dto.mahasiswa.SimpanMatkulRequestDTO;
+import com.unpar.scheduler.model.entity.Mahasiswa;
 import com.unpar.scheduler.service.MahasiswaMatkulService;
 import com.unpar.scheduler.service.MahasiswaResolver;
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/mahasiswa/matakuliah")
@@ -30,7 +33,7 @@ public class MahasiswaMatkulController {
 
     @GetMapping
     public ResponseEntity<MatkulMahasiswaResponseDTO> getMatkulTersedia(Authentication authentication) {
-        var mahasiswa = mahasiswaResolver.resolve(authentication);
+        Mahasiswa mahasiswa = mahasiswaResolver.resolve(authentication);
         return ResponseEntity.ok(mahasiswaMatkulService.getMatkulTersedia(mahasiswa));
     }
 
@@ -39,8 +42,13 @@ public class MahasiswaMatkulController {
         Authentication authentication,
         @RequestBody(required = false) SimpanMatkulRequestDTO request
     ) {
-        var mahasiswa = mahasiswaResolver.resolve(authentication);
-        var idKelas = request != null ? request.idKelas() : null;
+        Mahasiswa mahasiswa = mahasiswaResolver.resolve(authentication);
+        List<Integer> idKelas;
+        if (request == null) {
+            idKelas = null;
+        } else {
+            idKelas = request.idKelas();
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(mahasiswaMatkulService.simpanMatkul(mahasiswa, idKelas));
     }

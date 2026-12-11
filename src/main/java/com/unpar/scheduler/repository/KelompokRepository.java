@@ -17,7 +17,7 @@ public interface KelompokRepository extends JpaRepository<Kelompok, Integer> {
 
     // Mengunci baris kelompok selama gabung/keluar agar kuota anggota tidak terlampaui saat concurrent request.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT k FROM Kelompok k JOIN FETCH k.kelas WHERE k.idKelompok = :idKelompok")
+    @Query("SELECT k FROM Kelompok k JOIN FETCH k.kelas kl JOIN FETCH kl.mataKuliahBuka WHERE k.idKelompok = :idKelompok")
     Optional<Kelompok> findByIdForUpdate(@Param("idKelompok") Integer idKelompok);
 
     boolean existsByKelas_IdKelas(Integer idKelas);

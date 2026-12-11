@@ -2,6 +2,7 @@ package com.unpar.scheduler.controller;
 
 import com.unpar.scheduler.dto.mahasiswa.DaftarKelompokKelasResponseDTO;
 import com.unpar.scheduler.dto.mahasiswa.KelompokMataKuliahResponseDTO;
+import com.unpar.scheduler.model.entity.Mahasiswa;
 import com.unpar.scheduler.service.MahasiswaKelompokService;
 import com.unpar.scheduler.service.MahasiswaResolver;
 import org.springframework.http.ResponseEntity;
@@ -31,7 +32,7 @@ public class MahasiswaKelompokController {
 
     @GetMapping("/mata-kuliah")
     public ResponseEntity<KelompokMataKuliahResponseDTO> getMataKuliahDiambil(Authentication authentication) {
-        var mahasiswa = mahasiswaResolver.resolve(authentication);
+        Mahasiswa mahasiswa = mahasiswaResolver.resolve(authentication);
         return ResponseEntity.ok(mahasiswaKelompokService.getMataKuliahDiambil(mahasiswa));
     }
 
@@ -40,7 +41,7 @@ public class MahasiswaKelompokController {
         Authentication authentication,
         @RequestParam(name = "idKelas", required = false) Integer idKelas
     ) {
-        var mahasiswa = mahasiswaResolver.resolve(authentication);
+        Mahasiswa mahasiswa = mahasiswaResolver.resolve(authentication);
         return ResponseEntity.ok(mahasiswaKelompokService.getDaftarKelompok(mahasiswa, idKelas));
     }
 
@@ -49,7 +50,7 @@ public class MahasiswaKelompokController {
         Authentication authentication,
         @PathVariable("idKelompok") Integer idKelompok
     ) {
-        var mahasiswa = mahasiswaResolver.resolve(authentication);
+        Mahasiswa mahasiswa = mahasiswaResolver.resolve(authentication);
         return ResponseEntity.ok(mahasiswaKelompokService.gabungKelompok(mahasiswa, idKelompok));
     }
 
@@ -58,7 +59,7 @@ public class MahasiswaKelompokController {
         Authentication authentication,
         @PathVariable("idKelompok") Integer idKelompok
     ) {
-        var mahasiswa = mahasiswaResolver.resolve(authentication);
+        Mahasiswa mahasiswa = mahasiswaResolver.resolve(authentication);
         return ResponseEntity.ok(mahasiswaKelompokService.keluarKelompok(mahasiswa, idKelompok));
     }
 }

@@ -24,11 +24,14 @@ public interface PresentasiRepository extends JpaRepository<Presentasi, Integer>
         JOIN FETCH mkb.matakuliah mk
         LEFT JOIN FETCH k.penanggungJawab pj
         LEFT JOIN FETCH mkb.koordinator koord
-        WHERE mkb.semesterAkademik = :semester
+        WHERE mkb.semesterAkademik = :semesterTerbaru
           AND kel.idKelompok IN (SELECT ak.kelompok.idKelompok FROM AnggotaKelompok ak WHERE ak.mahasiswa.npm = :npm)
         ORDER BY p.tanggal ASC, p.jamMulai ASC, p.idPresentasi ASC
         """)
-    List<Presentasi> findByMahasiswaNpmAndSemester(@Param("npm") String npm, @Param("semester") String semester);
+    List<Presentasi> findByMahasiswaNpmAndSemester(
+        @Param("npm") String npm,
+        @Param("semesterTerbaru") String semesterTerbaru
+    );
 
     @Modifying
     @Query("DELETE FROM Presentasi p WHERE p.kelompok.idKelompok = :idKelompok")

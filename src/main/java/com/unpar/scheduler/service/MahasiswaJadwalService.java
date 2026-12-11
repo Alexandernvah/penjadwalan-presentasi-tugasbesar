@@ -109,8 +109,12 @@ public class MahasiswaJadwalService {
         if (!daftarSemester.isEmpty()) {
             latestSemester = Optional.of(daftarSemester.get(0).kode());
         } else {
-            latestSemester = semesterAkademikResolver.resolveActiveSemester()
-                .or(() -> semesterAkademikResolver.resolveActiveSemesterForMahasiswa(npmBersih));
+            Optional<String> semesterAktif = semesterAkademikResolver.resolveActiveSemester();
+            if (semesterAktif.isPresent()) {
+                latestSemester = semesterAktif;
+            } else {
+                latestSemester = semesterAkademikResolver.resolveActiveSemesterForMahasiswa(npmBersih);
+            }
         }
 
         Optional<String> semesterOpt;
@@ -176,12 +180,15 @@ public class MahasiswaJadwalService {
         KalenderPekanHelper.RentangUjianSemester rentangUjian = KalenderPekanHelper.bangunRentangUjian(
             ujianRepository.findRentangTanggalUjianBySemester(semester)
         );
-        LocalDate earliestEvent = isSemesterTerbaru || requestedDate != null
-            ? null
-            : KalenderPekanHelper.earliestDate(
+        LocalDate earliestEvent;
+        if (isSemesterTerbaru || requestedDate != null) {
+            earliestEvent = null;
+        } else {
+            earliestEvent = KalenderPekanHelper.earliestDate(
                 rentangUjian.tanggalUjianTerawal().orElse(null),
                 presentasiRepository.findEarliestTanggalBySemester(semester)
             );
+        }
         LocalDate monday = KalenderPekanHelper.tentukanSeninPekan(
             requestedDate, isSemesterTerbaru, earliestEvent, hariIni
         );
@@ -198,7 +205,18 @@ public class MahasiswaJadwalService {
                     }
                     LocalDate tanggalKuliah = monday.plusDays(kul.getHari() - 1);
                     MataKuliah mk = kul.getKelas().getMataKuliahBuka().getMatakuliah();
-                    String tipe = kul.getTipePertemuan() != null ? kul.getTipePertemuan().trim() : "KULIAH";
+                    String tipe;
+                    if (kul.getTipePertemuan() == null) {
+                        tipe = "KULIAH";
+                    } else {
+                        tipe = kul.getTipePertemuan().trim();
+                    }
+                    String ruanganKuliah;
+                    if (kul.getRuangan() == null) {
+                        ruanganKuliah = "-";
+                    } else {
+                        ruanganKuliah = kul.getRuangan().trim();
+                    }
                     agenda.add(new AgendaPekananItemDTO(
                         "KULIAH",
                         tipe,
@@ -209,7 +227,7 @@ public class MahasiswaJadwalService {
                         mk.getIdMatkul(),
                         mk.getNama(),
                         "Kelas " + kul.getKelas().getKodeKelas(),
-                        kul.getRuangan() != null ? kul.getRuangan().trim() : "-",
+                        ruanganKuliah,
                         kul.getKelas().getIdKelas()
                     ));
                 }
@@ -222,6 +240,12 @@ public class MahasiswaJadwalService {
                         continue;
                     }
                     MataKuliah mk = u.getMataKuliahBuka().getMatakuliah();
+                    String ruanganUjian;
+                    if (u.getRuangan() == null) {
+                        ruanganUjian = "-";
+                    } else {
+                        ruanganUjian = u.getRuangan().trim();
+                    }
                     agenda.add(new AgendaPekananItemDTO(
                         "UJIAN",
                         u.getJenisUjian(),
@@ -232,7 +256,7 @@ public class MahasiswaJadwalService {
                         mk.getIdMatkul(),
                         mk.getNama(),
                         "Ujian " + u.getJenisUjian(),
-                        u.getRuangan() != null ? u.getRuangan().trim() : "-",
+                        ruanganUjian,
                         u.getIdUjian()
                     ));
                 }
@@ -246,6 +270,12 @@ public class MahasiswaJadwalService {
                 }
                 Kelompok kel = p.getKelompok();
                 MataKuliah mk = kel.getKelas().getMataKuliahBuka().getMatakuliah();
+                String ruanganPresentasi;
+                if (p.getRuangan() == null) {
+                    ruanganPresentasi = "-";
+                } else {
+                    ruanganPresentasi = p.getRuangan().trim();
+                }
                 agenda.add(new AgendaPekananItemDTO(
                     "PRESENTASI",
                     "PRESENTASI",
@@ -256,7 +286,7 @@ public class MahasiswaJadwalService {
                     mk.getIdMatkul(),
                     mk.getNama(),
                     "Kelompok " + kel.getNoKelompok(),
-                    p.getRuangan() != null ? p.getRuangan().trim() : "-",
+                    ruanganPresentasi,
                     p.getIdPresentasi()
                 ));
             }
@@ -374,14 +404,20 @@ public class MahasiswaJadwalService {
     }
 
     private static String formatJam(LocalTime waktu) {
-        return waktu != null ? waktu.format(JAM_MENIT_FMT) : "-";
+        if (waktu == null) {
+            return "-";
+        }
+        return waktu.format(JAM_MENIT_FMT);
     }
 
     private static String tentukanStatusKode(LocalDate tanggal, LocalDate hariIni) {
         if (tanggal.isEqual(hariIni)) {
             return KODE_HARI_INI;
         }
-        return tanggal.isAfter(hariIni) ? KODE_AKAN_DATANG : KODE_SELESAI;
+        if (tanggal.isAfter(hariIni)) {
+            return KODE_AKAN_DATANG;
+        }
+        return KODE_SELESAI;
     }
 
     private static String tentukanStatusLabel(String statusKode) {

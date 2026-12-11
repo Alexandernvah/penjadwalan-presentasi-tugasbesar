@@ -299,8 +299,27 @@
     }
   }
 
+  function clearSavedClass() {
+    try {
+      sessionStorage.removeItem(STORAGE_KEY_KELAS);
+    } catch (ignored) {
+      // sessionStorage may be unavailable in restricted contexts.
+    }
+  }
+
+  function disableCourseDropdown() {
+    portal.clear(courseSelect);
+    const placeholder = el('option', null, 'Belum ada mata kuliah diambil');
+    placeholder.value = '';
+    courseSelect.appendChild(placeholder);
+    courseSelect.value = '';
+    courseSelect.disabled = true;
+    selectorCard.classList.remove('hidden');
+  }
+
   function populateCourseDropdown(classes) {
     portal.clear(courseSelect);
+    courseSelect.disabled = false;
     classes.forEach(function (item) {
       const option = el('option', null, item.label);
       option.value = String(item.idKelas);
@@ -342,9 +361,11 @@
       portal.showIdentity(data);
 
       if (!data.daftarKelasDiambil || data.daftarKelasDiambil.length === 0) {
+        clearSavedClass();
+        disableCourseDropdown();
         renderEmptyPanel(
           'warning',
-          'Anda belum melakukan input mata kuliah.',
+          'Belum ada mata kuliah yang diambil pada semester ini. Silakan isi di menu Input Mata Kuliah.',
           'Input Mata Kuliah Sekarang',
           'input-matakuliah.html'
         );

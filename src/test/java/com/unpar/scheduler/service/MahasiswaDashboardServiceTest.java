@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -47,6 +48,7 @@ import static org.mockito.Mockito.when;
 class MahasiswaDashboardServiceTest {
 
     private static final String SEMESTER = "26271";
+    private static final String SEMESTER_BARU = "27282";
     private static final String NPM = "6182201001";
     private static final LocalDateTime SEKARANG = LocalDateTime.of(2026, 10, 10, 12, 0);
 
@@ -71,15 +73,14 @@ class MahasiswaDashboardServiceTest {
 
     @BeforeEach
     void setUp() {
-        SemesterAkademikResolver semesterResolver = new SemesterAkademikResolver(kelasRepository, pesertaKelasRepository);
         service = new MahasiswaDashboardService(
-            semesterResolver, pesertaKelasRepository, presentasiRepository, new NamaDosenPengajarResolver(kuliahRepository)
+            kelasRepository, pesertaKelasRepository, presentasiRepository, new NamaDosenPengajarResolver(kuliahRepository)
         );
         resolver = new MahasiswaResolver(akunRepository, mahasiswaRepository);
         mahasiswa = new Mahasiswa(NPM, "Andi Pratama", new Akun());
         Dosen dosen = new Dosen("1975031501", "Dr. Budi Santoso", new Akun());
-        kelasAlgoritma = new Kelas(101, new MataKuliahBuka(1, new MataKuliah("IF2110", "Algoritma dan Struktur Data", (short) 3), SEMESTER, dosen), "A", dosen);
-        kelasJaringan = new Kelas(201, new MataKuliahBuka(2, new MataKuliah("IF3130", "Jaringan Komputer", (short) 3), SEMESTER, dosen), "B", dosen);
+        kelasAlgoritma = new Kelas(101, new MataKuliahBuka(1, new MataKuliah("IF2110", "Algoritma dan Struktur Data", Short.valueOf("3")), SEMESTER, dosen), "A", dosen);
+        kelasJaringan = new Kelas(201, new MataKuliahBuka(2, new MataKuliah("IF3130", "Jaringan Komputer", Short.valueOf("3")), SEMESTER, dosen), "B", dosen);
         lenient().when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(SEMESTER));
     }
 
@@ -94,7 +95,26 @@ class MahasiswaDashboardServiceTest {
         assertNull(dashboard.jadwalPresentasiTerdekat());
         assertEquals("Andi Pratama", dashboard.namaMahasiswa());
         assertEquals("Semester Ganjil 2026/2027", dashboard.semesterAkademikLabel());
+        assertEquals(SEMESTER, dashboard.semesterTerbaru());
+        assertEquals("2026/2027 - Ganjil", dashboard.semesterLabel());
         verify(presentasiRepository, never()).findByMahasiswaNpmAndSemester(NPM, SEMESTER);
+    }
+
+    @Test
+    void newSemesterResetsDashboardStatusAndHidesOlderSemesterPresentations() {
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of(" " + SEMESTER_BARU + " "));
+        when(pesertaKelasRepository.findByNpmAndSemesterWithDetails(NPM, SEMESTER_BARU)).thenReturn(List.of());
+
+        MahasiswaDashboardDTO dashboard = service.getDashboard(mahasiswa, SEKARANG);
+
+        assertFalse(dashboard.sudahInputMatkul());
+        assertTrue(dashboard.daftarMatkulDiambil().isEmpty());
+        assertNull(dashboard.jadwalPresentasiTerdekat());
+        assertEquals(SEMESTER_BARU, dashboard.semesterTerbaru());
+        assertEquals("2027/2028 - Genap", dashboard.semesterLabel());
+        verify(pesertaKelasRepository, never()).findLatestSemesterByMahasiswaNpm(any());
+        verify(pesertaKelasRepository, never()).findByNpmAndSemesterWithDetails(NPM, SEMESTER);
+        verify(presentasiRepository, never()).findByMahasiswaNpmAndSemester(any(), any());
     }
 
     @Test
@@ -105,6 +125,8 @@ class MahasiswaDashboardServiceTest {
         MahasiswaDashboardDTO dashboard = service.getDashboard(mahasiswa, SEKARANG);
 
         assertTrue(dashboard.sudahInputMatkul());
+        assertEquals(SEMESTER, dashboard.semesterTerbaru());
+        assertEquals("2026/2027 - Ganjil", dashboard.semesterLabel());
         assertEquals(List.of("IF2110", "IF3130"), dashboard.daftarMatkulDiambil().stream().map(m -> m.kodeMatkul()).toList());
         assertEquals("A", dashboard.daftarMatkulDiambil().get(0).kodeKelas());
         assertEquals("Dr. Budi Santoso", dashboard.daftarMatkulDiambil().get(0).namaDosen());
@@ -122,7 +144,7 @@ class MahasiswaDashboardServiceTest {
         var jadwal = service.getDashboard(mahasiswa, SEKARANG).jadwalPresentasiTerdekat();
 
         assertEquals("IF3130", jadwal.kodeMatkul());
-        assertEquals((short) 4, jadwal.noKelompok());
+        assertEquals(Short.valueOf("4"), jadwal.noKelompok());
         assertEquals("Lab Komputer 2", jadwal.ruangan());
         assertEquals(LocalTime.of(11, 30), jadwal.jamSelesai());
         assertEquals("Akan Datang", jadwal.status());
@@ -137,7 +159,7 @@ class MahasiswaDashboardServiceTest {
 
         var jadwal = service.getDashboard(mahasiswa, SEKARANG).jadwalPresentasiTerdekat();
 
-        assertEquals((short) 2, jadwal.noKelompok());
+        assertEquals(Short.valueOf("2"), jadwal.noKelompok());
         assertEquals("Selesai", jadwal.status());
     }
 
@@ -178,20 +200,23 @@ class MahasiswaDashboardServiceTest {
     }
 
     @Test
-    void semesterResolverFormatsAcademicCodesAndPrioritizesEnrolledSemester() {
+    void semesterFormattingUsesNewestOverallSemesterAndHandlesEmptyTable() {
         assertEquals("Semester Ganjil 2026/2027", SemesterAkademikResolver.formatSemesterLabel("20261"));
         assertEquals("Semester Genap 2026/2027", SemesterAkademikResolver.formatSemesterLabel("20262"));
         assertEquals("Semester Genap 2027/2028", SemesterAkademikResolver.formatSemesterLabel("20272"));
         assertEquals("Semester Ganjil 2026/2027", SemesterAkademikResolver.formatSemesterLabel("26271"));
         assertEquals("Semester Pendek 2025/2026", SemesterAkademikResolver.formatSemesterLabel("25263"));
         assertEquals("Semester Belum Tersedia", SemesterAkademikResolver.formatSemesterLabel(null));
+        assertEquals("2027/2028 - Genap", SemesterAkademikResolver.formatSemesterDropdownLabel("27282"));
 
-        when(pesertaKelasRepository.findLatestSemesterByMahasiswaNpm(NPM)).thenReturn(Optional.of("20272"));
+        when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.of("20272"));
         assertEquals("Semester Genap 2027/2028", service.getContext(mahasiswa).semesterAkademikLabel());
 
-        when(pesertaKelasRepository.findLatestSemesterByMahasiswaNpm(NPM)).thenReturn(Optional.empty());
         when(kelasRepository.findLatestSemesterOverall()).thenReturn(Optional.empty());
-        assertEquals("Semester Belum Tersedia", service.getDashboard(mahasiswa, SEKARANG).semesterAkademikLabel());
+        MahasiswaDashboardDTO emptyDashboard = service.getDashboard(mahasiswa, SEKARANG);
+        assertNull(emptyDashboard.semesterTerbaru());
+        assertEquals("Semester Belum Tersedia", emptyDashboard.semesterAkademikLabel());
+        assertEquals("Semester Belum Tersedia", emptyDashboard.semesterLabel());
     }
 
     private void enroll(Kelas... daftarKelas) {
@@ -201,7 +226,7 @@ class MahasiswaDashboardServiceTest {
     }
 
     private Presentasi presentasi(Kelas kelas, int noKelompok, LocalDate tanggal, LocalTime mulai, String ruangan) {
-        Kelompok kelompok = new Kelompok(noKelompok, kelas, (short) noKelompok, (short) 4, "Topik");
+        Kelompok kelompok = new Kelompok(noKelompok, kelas, Short.valueOf(String.valueOf(noKelompok)), Short.valueOf("4"), "Topik");
         return new Presentasi(noKelompok, kelompok, tanggal, mulai, mulai.plusMinutes(30), ruangan, false, null);
     }
 }

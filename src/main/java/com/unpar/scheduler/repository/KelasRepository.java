@@ -52,10 +52,10 @@ public interface KelasRepository extends JpaRepository<Kelas, Integer> {
         JOIN FETCH mkb.matakuliah mk
         LEFT JOIN FETCH k.penanggungJawab pj
         LEFT JOIN FETCH mkb.koordinator koord
-        WHERE mkb.semesterAkademik = :semester
-        ORDER BY k.kodeKelas ASC
+        WHERE mkb.semesterAkademik = :semesterTerbaru
+        ORDER BY mk.idMatkul ASC, k.kodeKelas ASC
         """)
-    List<Kelas> findBySemester(@Param("semester") String semester);
+    List<Kelas> findBySemester(@Param("semesterTerbaru") String semesterTerbaru);
 
     @Query("""
         SELECT k FROM Kelas k
@@ -63,9 +63,13 @@ public interface KelasRepository extends JpaRepository<Kelas, Integer> {
         JOIN FETCH mkb.matakuliah mk
         LEFT JOIN FETCH k.penanggungJawab pj
         LEFT JOIN FETCH mkb.koordinator koord
-        WHERE k.idKelas IN :idKelas
+        WHERE k.idKelas IN :daftarIdKelas
+          AND mkb.semesterAkademik = :semesterTerbaru
         """)
-    List<Kelas> findByIdsWithDetails(@Param("idKelas") Collection<Integer> idKelas);
+    List<Kelas> findByIdsAndSemesterWithDetails(
+        @Param("daftarIdKelas") Collection<Integer> daftarIdKelas,
+        @Param("semesterTerbaru") String semesterTerbaru
+    );
 
     @Query("SELECT k FROM Kelas k "
         + "JOIN FETCH k.mataKuliahBuka mkb "

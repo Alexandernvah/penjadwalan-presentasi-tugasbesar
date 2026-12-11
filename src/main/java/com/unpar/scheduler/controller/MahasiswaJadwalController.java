@@ -1,6 +1,7 @@
 package com.unpar.scheduler.controller;
 
 import com.unpar.scheduler.dto.mahasiswa.MahasiswaJadwalResponseDTO;
+import com.unpar.scheduler.model.entity.Mahasiswa;
 import com.unpar.scheduler.service.MahasiswaJadwalService;
 import com.unpar.scheduler.service.MahasiswaResolver;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -35,7 +36,7 @@ public class MahasiswaJadwalController {
         @RequestParam(name = "tanggalMulai", required = false)
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tanggalMulai
     ) {
-        var mahasiswa = mahasiswaResolver.resolve(authentication);
+        Mahasiswa mahasiswa = mahasiswaResolver.resolve(authentication);
         return ResponseEntity.ok(mahasiswaJadwalService.getJadwal(mahasiswa, semester, tanggalMulai, LocalDate.now()));
     }
 }

@@ -115,6 +115,8 @@
     renderCourses(data);
     if (data.sudahTerkunci) {
       portal.showBanner(banner, 'info', portal.LOCK_MESSAGE);
+    } else {
+      portal.clearBanner(banner);
     }
     saveButton.disabled = data.sudahTerkunci || rows.length === 0;
   }
