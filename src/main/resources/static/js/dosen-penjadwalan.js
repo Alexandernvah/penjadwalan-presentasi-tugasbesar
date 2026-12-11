@@ -879,6 +879,7 @@
             td.setAttribute('tabindex', '0');
             bindCellClick(td, function () {
               openModalSlotAman(sel);
+              
             });
           }
         } else if (status === 'KOSONG') {
@@ -941,6 +942,13 @@
             'cell-subtext-bentrok-dosen',
             ['cell-bentrok-dosen-group', 'cell-bentrok-dosen-course', 'cell-bentrok-dosen-time']
           ));
+        }
+
+        if (status !== 'TERJADWAL' && isSlotLewat(sel)) {
+          const clone = td.cloneNode(true);   // listener klik tidak ikut ter-clone
+          disableCellLewat(clone);
+          tr.appendChild(clone);
+          return;
         }
 
         tr.appendChild(td);
@@ -1027,6 +1035,7 @@
 
   function openModalSlotAman(sel) {
     if (isReadOnlySemester || !modalKonfirmasiSlot || !sel) return;
+    if (isSlotLewat(sel)) return;
     selectedCellContext = sel;
 
     const group = getSelectedGroupObj();
@@ -1312,3 +1321,28 @@
     }
   });
 })();
+
+
+// Slot dianggap lewat jika tanggalnya < hari ini,
+// atau hari ini tetapi jam mulainya sudah lewat.
+function isSlotLewat(sel) {
+  if (!sel || !sel.tanggal) return false;
+  const now = new Date();
+  const pad = function (n) { return String(n).padStart(2, '0'); };
+  const todayStr = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+  if (sel.tanggal < todayStr) return true;          // perbandingan string ISO aman
+  if (sel.tanggal === todayStr && sel.jamMulai) {
+    const nowStr = pad(now.getHours()) + ':' + pad(now.getMinutes());
+    return sel.jamMulai < nowStr;
+  }
+  return false;
+}
+
+// Matikan klik + beri tanda abu-abu
+function disableCellLewat(td) {
+  td.classList.add('cell-lewat');
+  td.setAttribute('aria-disabled', 'true');
+  td.removeAttribute('role');
+  td.removeAttribute('tabindex');
+  td.title = 'Tanggal/jam sudah lewat';
+}

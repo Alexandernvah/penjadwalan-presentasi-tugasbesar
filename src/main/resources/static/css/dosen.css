@@ -33,7 +33,7 @@
 }
 
 .conflict-list li::before {
-  content: "• ";
+  content: "â€¢ ";
   color: #e11d48;
   font-weight: bold;
 }
@@ -4988,4 +4988,16 @@ td.cell-state-tersedia-sebagian:hover {
   .jm-modal-btn-danger {
     width: 100%;
   }
+}
+
+td.cell-lewat,
+td.cell-lewat:hover {
+  background-color: #e5e7eb !important;
+  color: #9ca3af;
+  cursor: not-allowed;
+  filter: grayscale(1);
+}
+td.cell-lewat * {
+  color: #9ca3af !important;
+  pointer-events: none;
 }
