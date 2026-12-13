@@ -47,8 +47,7 @@ INSERT INTO mata_kuliah (id_matkul, nama, sks) VALUES
 ('IF2110', 'Algoritma dan Struktur Data',    4),
 ('IF3130', 'Jaringan Komputer',              3),
 ('IF2210', 'Pemrograman Berorientasi Objek', 4),
-('IF2250', 'Rekayasa Perangkat Lunak',       3),
-('IF3250', 'Rekayasa Perangkat Lunak',       3);
+('IF2250', 'Rekayasa Perangkat Lunak',       3)
 
 -- 5. Mata Kuliah Dibuka (semester aktif 26271 & semester sebelumnya 25261)
 INSERT INTO mata_kuliah_buka (id_matkul_buka, id_matkul, semester_akademik, nomor_induk_koordinator) VALUES

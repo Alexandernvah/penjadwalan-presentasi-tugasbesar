@@ -7,13 +7,13 @@
 
   const MAKS_FILE_BYTES = 25 * 1024 * 1024;
   const HARI_OPTIONS = [
-    { value: '1', label: '1 - Senin' },
-    { value: '2', label: '2 - Selasa' },
-    { value: '3', label: '3 - Rabu' },
-    { value: '4', label: '4 - Kamis' },
-    { value: '5', label: '5 - Jumat' },
-    { value: '6', label: '6 - Sabtu' },
-    { value: '7', label: '7 - Minggu' }
+    { value: '1', label: 'Senin' },
+    { value: '2', label: 'Selasa' },
+    { value: '3', label: 'Rabu' },
+    { value: '4', label: 'Kamis' },
+    { value: '5', label: 'Jumat' },
+    { value: '6', label: 'Sabtu' },
+    { value: '7', label: 'Minggu' }
   ];
   const NAMA_HARI = { 1: 'Senin', 2: 'Selasa', 3: 'Rabu', 4: 'Kamis', 5: 'Jumat', 6: 'Sabtu', 7: 'Minggu' };
   const TIPE_PERTEMUAN = ['KULIAH', 'PRAKTIKUM', 'RESPONSI'];
