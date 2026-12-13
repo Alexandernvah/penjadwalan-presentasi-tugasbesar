@@ -26,10 +26,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
-// Mengelola daftar kelas semester terbaru yang diambil mahasiswa serta gabung/keluar kelompok tugas besar.
+
 @Service
 public class MahasiswaKelompokService {
 
@@ -64,198 +63,106 @@ public class MahasiswaKelompokService {
         String semesterLabel = SemesterAkademikResolver.formatSemesterDropdownLabel(semesterTerbaru);
         if (semesterTerbaru == null) {
             return new KelompokMataKuliahResponseDTO(
-                mahasiswa.getNama(),
-                npmBersih,
-                null,
-                semesterLabel,
-                List.of()
+                mahasiswa.getNama(), npmBersih, null, semesterLabel, List.of()
             );
         }
 
         List<PesertaKelas> pesertaSemesterIni = pesertaKelasRepository
             .findByNpmAndSemesterWithDetails(mahasiswa.getNpm(), semesterTerbaru);
+        List<KelasDiambilItemDTO> daftarKelas = susunDaftarKelasDiambil(pesertaSemesterIni);
 
+        return new KelompokMataKuliahResponseDTO(
+            mahasiswa.getNama(), npmBersih, semesterTerbaru, semesterLabel, daftarKelas
+        );
+    }
+
+    private List<KelasDiambilItemDTO> susunDaftarKelasDiambil(List<PesertaKelas> pesertaSemesterIni) {
         List<Kelas> kelasTerurut = new ArrayList<>();
         for (PesertaKelas peserta : pesertaSemesterIni) {
             kelasTerurut.add(peserta.getKelas());
         }
         kelasTerurut.sort(
-            Comparator.comparing((Kelas k) -> k.getMataKuliahBuka().getMatakuliah().getIdMatkul())
+            Comparator.comparing(MahasiswaKelompokService::kodeMataKuliah)
                 .thenComparing(Kelas::getKodeKelas)
         );
 
         List<KelasDiambilItemDTO> daftarKelas = new ArrayList<>();
         for (Kelas kelas : kelasTerurut) {
-            MataKuliah mk = kelas.getMataKuliahBuka().getMatakuliah();
-            String label = mk.getIdMatkul() + " - " + mk.getNama() + " (Kelas " + kelas.getKodeKelas() + ")";
+            MataKuliah mataKuliah = kelas.getMataKuliahBuka().getMatakuliah();
+            String label = mataKuliah.getIdMatkul() + " - " + mataKuliah.getNama()
+                + " (Kelas " + kelas.getKodeKelas() + ")";
             daftarKelas.add(new KelasDiambilItemDTO(
-                kelas.getIdKelas(),
-                mk.getIdMatkul(),
-                mk.getNama(),
-                kelas.getKodeKelas(),
-                label
+                kelas.getIdKelas(), mataKuliah.getIdMatkul(), mataKuliah.getNama(), kelas.getKodeKelas(), label
             ));
         }
+        return daftarKelas;
+    }
 
-        return new KelompokMataKuliahResponseDTO(
-            mahasiswa.getNama(),
-            npmBersih,
-            semesterTerbaru,
-            semesterLabel,
-            daftarKelas
-        );
+    private static String kodeMataKuliah(Kelas kelas) {
+        return kelas.getMataKuliahBuka().getMatakuliah().getIdMatkul();
     }
 
     @Transactional(readOnly = true)
     public DaftarKelompokKelasResponseDTO getDaftarKelompok(Mahasiswa mahasiswa, Integer idKelas) {
-        if (idKelas == null) {
-            throw new MahasiswaException(HttpStatus.BAD_REQUEST, "Parameter idKelas wajib diisi.");
-        }
-
-        String semesterTerbaru = ambilSemesterTerbaruWajib();
-
-        Optional<Kelas> kelasOpt = kelasRepository.findByIdWithDetails(idKelas);
-        if (kelasOpt.isEmpty()) {
-            throw new MahasiswaException(HttpStatus.NOT_FOUND, "Kelas tidak ditemukan.");
-        }
-        Kelas kelas = kelasOpt.get();
-        pastikanKelasSemesterTerbaru(kelas, semesterTerbaru);
-
-        if (!pesertaKelasRepository.existsByMahasiswa_NpmAndKelas_IdKelas(mahasiswa.getNpm(), idKelas)) {
-            throw new MahasiswaException(HttpStatus.FORBIDDEN, "Anda tidak terdaftar sebagai peserta pada kelas ini.");
-        }
-
-        MataKuliah mk = kelas.getMataKuliahBuka().getMatakuliah();
+        Kelas kelas = muatKelasPesertaSemesterTerbaru(mahasiswa, idKelas);
+        MataKuliah mataKuliah = kelas.getMataKuliahBuka().getMatakuliah();
         List<Kelompok> kelompokList = kelompokRepository.findByKelas_IdKelasOrderByNoKelompokAsc(idKelas);
         if (kelompokList.isEmpty()) {
             return new DaftarKelompokKelasResponseDTO(
-                kelas.getIdKelas(), mk.getIdMatkul(), mk.getNama(), kelas.getKodeKelas(), null, null, List.of()
+                kelas.getIdKelas(), mataKuliah.getIdMatkul(), mataKuliah.getNama(), kelas.getKodeKelas(),
+                null, null, List.of()
             );
         }
 
-        List<Integer> kelompokIds = new ArrayList<>();
-        for (Kelompok kelompok : kelompokList) {
-            kelompokIds.add(kelompok.getIdKelompok());
-        }
-
-        Map<Integer, List<AnggotaKelompok>> anggotaByKelompok = new HashMap<>();
-        List<AnggotaKelompok> semuaAnggota = anggotaKelompokRepository.findByKelompokIdsWithMahasiswa(kelompokIds);
-        for (AnggotaKelompok ak : semuaAnggota) {
-            Integer idKelompok = ak.getKelompok().getIdKelompok();
-            List<AnggotaKelompok> daftar = anggotaByKelompok.get(idKelompok);
-            if (daftar == null) {
-                daftar = new ArrayList<>();
-                anggotaByKelompok.put(idKelompok, daftar);
-            }
-            daftar.add(ak);
-        }
-
-        Set<Integer> terjadwalIds = new HashSet<>();
-        presentasiRepository.findByKelasIdWithDetails(idKelas)
-            .forEach(p -> terjadwalIds.add(p.getKelompok().getIdKelompok()));
-
+        Map<Integer, List<AnggotaKelompok>> anggotaPerKelompok = kelompokanAnggota(kelompokList);
+        Set<Integer> kelompokTerjadwal = idKelompokTerjadwal(idKelas);
         String npmAktif = mahasiswa.getNpm().trim();
+
         Integer idKelompokTerdaftar = null;
         Short noKelompokTerdaftar = null;
-        List<KelompokTersediaDTO> hasil = new ArrayList<>(kelompokList.size());
-
+        List<KelompokTersediaDTO> daftarKelompok = new ArrayList<>(kelompokList.size());
         for (Kelompok kelompok : kelompokList) {
-            List<AnggotaKelompok> anggotaMentah = anggotaByKelompok.getOrDefault(kelompok.getIdKelompok(), List.of());
-            List<AnggotaKelompokItemDTO> daftarAnggota = new ArrayList<>();
-            for (AnggotaKelompok ak : anggotaMentah) {
-                daftarAnggota.add(toAnggotaItem(ak, npmAktif));
-            }
-            daftarAnggota.sort(
-                Comparator.comparing(AnggotaKelompokItemDTO::isCurrentUser).reversed()
-                    .thenComparing(AnggotaKelompokItemDTO::nama, String.CASE_INSENSITIVE_ORDER)
-                    .thenComparing(AnggotaKelompokItemDTO::npm)
+            List<AnggotaKelompok> anggota = anggotaPerKelompok.getOrDefault(kelompok.getIdKelompok(), List.of());
+            KelompokTersediaDTO kelompokTersedia = buatKelompokTersedia(
+                kelompok, anggota, npmAktif, kelompokTerjadwal.contains(kelompok.getIdKelompok())
             );
-
-            int jumlahAnggota = daftarAnggota.size();
-            int batasKapasitas;
-            if (kelompok.getKapasitas() == null) {
-                batasKapasitas = 0;
-            } else {
-                batasKapasitas = kelompok.getKapasitas();
-            }
-
-            boolean isAnggotaSaya = false;
-            for (AnggotaKelompokItemDTO anggota : daftarAnggota) {
-                if (anggota.isCurrentUser()) {
-                    isAnggotaSaya = true;
-                    break;
-                }
-            }
-            boolean isPenuh = jumlahAnggota >= batasKapasitas;
-            boolean sudahTerjadwal = terjadwalIds.contains(kelompok.getIdKelompok());
-
-            if (isAnggotaSaya) {
+            if (kelompokTersedia.isAnggotaSaya()) {
                 idKelompokTerdaftar = kelompok.getIdKelompok();
                 noKelompokTerdaftar = kelompok.getNoKelompok();
             }
-
-            String statusLabel;
-            if (isAnggotaSaya) {
-                statusLabel = STATUS_KELOMPOK_ANDA;
-            } else if (isPenuh) {
-                statusLabel = STATUS_PENUH;
-            } else {
-                statusLabel = STATUS_TERSEDIA;
-            }
-
-            hasil.add(new KelompokTersediaDTO(
-                kelompok.getIdKelompok(),
-                kelompok.getNoKelompok(),
-                kelompok.getTopik(),
-                kelompok.getKapasitas(),
-                jumlahAnggota,
-                kelompok.getDurasiPresentasi(),
-                sudahTerjadwal,
-                isAnggotaSaya,
-                isPenuh,
-                statusLabel,
-                daftarAnggota
-            ));
+            daftarKelompok.add(kelompokTersedia);
         }
 
         return new DaftarKelompokKelasResponseDTO(
-            kelas.getIdKelas(), mk.getIdMatkul(), mk.getNama(), kelas.getKodeKelas(),
-            idKelompokTerdaftar, noKelompokTerdaftar, hasil
+            kelas.getIdKelas(), mataKuliah.getIdMatkul(), mataKuliah.getNama(), kelas.getKodeKelas(),
+            idKelompokTerdaftar, noKelompokTerdaftar, daftarKelompok
         );
+    }
+
+    private Kelas muatKelasPesertaSemesterTerbaru(Mahasiswa mahasiswa, Integer idKelas) {
+        if (idKelas == null) {
+            throw new MahasiswaException(HttpStatus.BAD_REQUEST, "Parameter idKelas wajib diisi.");
+        }
+        String semesterTerbaru = ambilSemesterTerbaruWajib();
+        Kelas kelas = kelasRepository.findByIdWithDetails(idKelas)
+            .orElseThrow(() -> new MahasiswaException(HttpStatus.NOT_FOUND, "Kelas tidak ditemukan."));
+        pastikanKelasSemesterTerbaru(kelas, semesterTerbaru);
+        pastikanPesertaKelas(mahasiswa, idKelas);
+        return kelas;
     }
 
     @Transactional
     public DaftarKelompokKelasResponseDTO gabungKelompok(Mahasiswa mahasiswa, Integer idKelompok) {
-        if (idKelompok == null) {
-            throw new MahasiswaException(HttpStatus.BAD_REQUEST, "Kelompok tidak valid.");
-        }
-
-        String semesterTerbaru = ambilSemesterTerbaruWajib();
-
-        Optional<Kelompok> kelompokOpt = kelompokRepository.findByIdForUpdate(idKelompok);
-        if (kelompokOpt.isEmpty()) {
-            throw new MahasiswaException(HttpStatus.NOT_FOUND, "Kelompok tidak ditemukan.");
-        }
-        Kelompok kelompok = kelompokOpt.get();
-        pastikanKelasSemesterTerbaru(kelompok.getKelas(), semesterTerbaru);
-
+        Kelompok kelompok = kunciKelompokSemesterTerbaru(idKelompok);
         Integer idKelas = kelompok.getKelas().getIdKelas();
-        if (!pesertaKelasRepository.existsByMahasiswa_NpmAndKelas_IdKelas(mahasiswa.getNpm(), idKelas)) {
-            throw new MahasiswaException(HttpStatus.FORBIDDEN, "Anda tidak terdaftar sebagai peserta pada kelas ini.");
-        }
+        pastikanPesertaKelas(mahasiswa, idKelas);
 
         if (anggotaKelompokRepository.existsByMahasiswa_NpmAndKelas_IdKelas(mahasiswa.getNpm(), idKelas)) {
             throw new MahasiswaException(HttpStatus.CONFLICT, "Anda sudah tergabung dalam kelompok pada kelas ini.");
         }
 
         long jumlahSaatIni = anggotaKelompokRepository.countByKelompok_IdKelompok(idKelompok);
-        int kapasitas;
-        if (kelompok.getKapasitas() == null) {
-            kapasitas = 0;
-        } else {
-            kapasitas = kelompok.getKapasitas();
-        }
-        if (jumlahSaatIni >= kapasitas) {
+        if (jumlahSaatIni >= kapasitas(kelompok)) {
             throw new MahasiswaException(HttpStatus.CONFLICT, "Kuota kelompok sudah penuh.");
         }
 
@@ -265,25 +172,11 @@ public class MahasiswaKelompokService {
 
     @Transactional
     public DaftarKelompokKelasResponseDTO keluarKelompok(Mahasiswa mahasiswa, Integer idKelompok) {
-        if (idKelompok == null) {
-            throw new MahasiswaException(HttpStatus.BAD_REQUEST, "Kelompok tidak valid.");
-        }
+        Kelompok kelompok = kunciKelompokSemesterTerbaru(idKelompok);
 
-        String semesterTerbaru = ambilSemesterTerbaruWajib();
-
-        Optional<Kelompok> kelompokOpt = kelompokRepository.findByIdForUpdate(idKelompok);
-        if (kelompokOpt.isEmpty()) {
-            throw new MahasiswaException(HttpStatus.NOT_FOUND, "Kelompok tidak ditemukan.");
-        }
-        Kelompok kelompok = kelompokOpt.get();
-        pastikanKelasSemesterTerbaru(kelompok.getKelas(), semesterTerbaru);
-
-        Optional<AnggotaKelompok> keanggotaanOpt = anggotaKelompokRepository
-            .findByMahasiswa_NpmAndKelompok_IdKelompok(mahasiswa.getNpm(), idKelompok);
-        if (keanggotaanOpt.isEmpty()) {
-            throw new MahasiswaException(HttpStatus.NOT_FOUND, "Anda bukan anggota kelompok ini.");
-        }
-        AnggotaKelompok keanggotaan = keanggotaanOpt.get();
+        AnggotaKelompok keanggotaan = anggotaKelompokRepository
+            .findByMahasiswa_NpmAndKelompok_IdKelompok(mahasiswa.getNpm(), idKelompok)
+            .orElseThrow(() -> new MahasiswaException(HttpStatus.NOT_FOUND, "Anda bukan anggota kelompok ini."));
 
         if (presentasiRepository.existsByKelompok_IdKelompok(idKelompok)) {
             throw new MahasiswaException(HttpStatus.CONFLICT,
@@ -295,20 +188,103 @@ public class MahasiswaKelompokService {
         return getDaftarKelompok(mahasiswa, kelompok.getKelas().getIdKelas());
     }
 
+    private Kelompok kunciKelompokSemesterTerbaru(Integer idKelompok) {
+        if (idKelompok == null) {
+            throw new MahasiswaException(HttpStatus.BAD_REQUEST, "Kelompok tidak valid.");
+        }
+
+        String semesterTerbaru = ambilSemesterTerbaruWajib();
+        Kelompok kelompok = kelompokRepository.findByIdForUpdate(idKelompok)
+            .orElseThrow(() -> new MahasiswaException(HttpStatus.NOT_FOUND, "Kelompok tidak ditemukan."));
+        pastikanKelasSemesterTerbaru(kelompok.getKelas(), semesterTerbaru);
+        return kelompok;
+    }
+
+    private void pastikanPesertaKelas(Mahasiswa mahasiswa, Integer idKelas) {
+        if (!pesertaKelasRepository.existsByMahasiswa_NpmAndKelas_IdKelas(mahasiswa.getNpm(), idKelas)) {
+            throw new MahasiswaException(HttpStatus.FORBIDDEN, "Anda tidak terdaftar sebagai peserta pada kelas ini.");
+        }
+    }
+
+    private Map<Integer, List<AnggotaKelompok>> kelompokanAnggota(List<Kelompok> kelompokList) {
+        List<Integer> kelompokIds = new ArrayList<>();
+        for (Kelompok kelompok : kelompokList) {
+            kelompokIds.add(kelompok.getIdKelompok());
+        }
+
+        Map<Integer, List<AnggotaKelompok>> anggotaPerKelompok = new HashMap<>();
+        for (AnggotaKelompok anggota : anggotaKelompokRepository.findByKelompokIdsWithMahasiswa(kelompokIds)) {
+            anggotaPerKelompok
+                .computeIfAbsent(anggota.getKelompok().getIdKelompok(), id -> new ArrayList<>())
+                .add(anggota);
+        }
+        return anggotaPerKelompok;
+    }
+
+    private Set<Integer> idKelompokTerjadwal(Integer idKelas) {
+        Set<Integer> terjadwal = new HashSet<>();
+        presentasiRepository.findByKelasIdWithDetails(idKelas)
+            .forEach(presentasi -> terjadwal.add(presentasi.getKelompok().getIdKelompok()));
+        return terjadwal;
+    }
+
+    private KelompokTersediaDTO buatKelompokTersedia(
+        Kelompok kelompok,
+        List<AnggotaKelompok> anggota,
+        String npmAktif,
+        boolean sudahTerjadwal
+    ) {
+        List<AnggotaKelompokItemDTO> daftarAnggota = new ArrayList<>();
+        for (AnggotaKelompok ak : anggota) {
+            daftarAnggota.add(toAnggotaItem(ak, npmAktif));
+        }
+        daftarAnggota.sort(
+            Comparator.comparing(AnggotaKelompokItemDTO::isCurrentUser).reversed()
+                .thenComparing(AnggotaKelompokItemDTO::nama, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(AnggotaKelompokItemDTO::npm)
+        );
+
+        int jumlahAnggota = daftarAnggota.size();
+        boolean isAnggotaSaya = daftarAnggota.stream().anyMatch(AnggotaKelompokItemDTO::isCurrentUser);
+        boolean isPenuh = jumlahAnggota >= kapasitas(kelompok);
+
+        return new KelompokTersediaDTO(
+            kelompok.getIdKelompok(),
+            kelompok.getNoKelompok(),
+            kelompok.getTopik(),
+            kelompok.getKapasitas(),
+            jumlahAnggota,
+            kelompok.getDurasiPresentasi(),
+            sudahTerjadwal,
+            isAnggotaSaya,
+            isPenuh,
+            statusLabel(isAnggotaSaya, isPenuh),
+            daftarAnggota
+        );
+    }
+
+    private static String statusLabel(boolean isAnggotaSaya, boolean isPenuh) {
+        if (isAnggotaSaya) {
+            return STATUS_KELOMPOK_ANDA;
+        }
+        if (isPenuh) {
+            return STATUS_PENUH;
+        }
+        return STATUS_TERSEDIA;
+    }
+
+    private static int kapasitas(Kelompok kelompok) {
+        if (kelompok.getKapasitas() == null) {
+            return 0;
+        }
+        return kelompok.getKapasitas();
+    }
+
     private String ambilSemesterTerbaru() {
-        Optional<String> hasilSemester = kelasRepository.findLatestSemesterOverall();
-        if (hasilSemester.isEmpty()) {
-            return null;
-        }
-        String nilaiSemester = hasilSemester.get();
-        if (nilaiSemester == null) {
-            return null;
-        }
-        String semesterTerbaru = nilaiSemester.trim();
-        if (semesterTerbaru.isEmpty()) {
-            return null;
-        }
-        return semesterTerbaru;
+        return kelasRepository.findLatestSemesterOverall()
+            .map(String::trim)
+            .filter(semester -> !semester.isEmpty())
+            .orElse(null);
     }
 
     private String ambilSemesterTerbaruWajib() {

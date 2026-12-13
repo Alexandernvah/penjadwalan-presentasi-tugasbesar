@@ -56,6 +56,13 @@ public class JadwalMengawasService {
     private final MataKuliahBukaRepository mataKuliahBukaRepository;
     private final PresentasiRepository presentasiRepository;
 
+    /** Pengawas dikelompokkan per ujian, ditambah daftar pengawasan milik dosen yang sedang login. */
+    private record DataPengawas(
+        Map<Integer, Map<String, DosenRingkasDTO>> pengawasPerUjian,
+        List<PengawasUjian> pengawasanDosen
+    ) {
+    }
+
     public JadwalMengawasService(
         DosenRepository dosenRepository,
         UjianRepository ujianRepository,
@@ -77,25 +84,20 @@ public class JadwalMengawasService {
         return getJadwalMengawas(nidn, null);
     }
 
+    private record DaftarUjianSemester(
+        List<UjianMengawasItemDTO> pengawasanDosen,
+        List<UjianMengawasItemDTO> semuaUjian
+    ) {
+    }
+
     @Transactional(readOnly = true)
     public JadwalMengawasResponseDTO getJadwalMengawas(String nidn, String requestedSemester) {
         String targetNidn = normalizeNidn(nidn);
         List<SemesterOptionDTO> semesterOptions = SemesterAkademikResolver.toSemesterOptions(
             mataKuliahBukaRepository.findDistinctSemester()
         );
-        Optional<String> latestOpt;
-        if (!semesterOptions.isEmpty()) {
-            latestOpt = Optional.of(semesterOptions.get(0).kode());
-        } else {
-            latestOpt = resolveLatestSemesterFallback();
-        }
-
-        String activeSemester;
-        if (requestedSemester != null && !requestedSemester.isBlank()) {
-            activeSemester = requestedSemester.trim();
-        } else {
-            activeSemester = latestOpt.orElse(null);
-        }
+        Optional<String> semesterTerbaru = semesterTerbaru(semesterOptions);
+        String activeSemester = tentukanSemesterAktif(requestedSemester, semesterTerbaru);
 
         if (activeSemester == null || activeSemester.isEmpty()) {
             return new JadwalMengawasResponseDTO(
@@ -109,105 +111,48 @@ public class JadwalMengawasService {
             );
         }
 
-        boolean isSemesterTerbaru;
-        if (latestOpt.isEmpty()) {
-            isSemesterTerbaru = true;
-        } else {
-            isSemesterTerbaru = latestOpt.get().equals(activeSemester);
-        }
-        String semesterLabel = DosenDashboardService.formatSemesterLabel(activeSemester);
-
-        List<Ujian> exams = new ArrayList<>(ujianRepository.findBySemesterWithDetails(activeSemester));
-        exams.sort(
-            Comparator.comparing(Ujian::getTanggal, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(Ujian::getJamMulai, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(Ujian::getIdUjian, Comparator.nullsLast(Comparator.naturalOrder()))
-        );
-
-        List<PengawasUjian> allProctors = pengawasUjianRepository.findBySemesterWithDetails(activeSemester);
-        Map<Integer, Map<String, DosenRingkasDTO>> proctorsByExam = new HashMap<>();
-        List<PengawasUjian> lecturerProctoring = new ArrayList<>();
-
-        for (PengawasUjian pu : allProctors) {
-            if (pu.getUjian() == null || pu.getDosen() == null) {
-                continue;
-            }
-            Integer idUjian = pu.getUjian().getIdUjian();
-            String proctorNidn = safeTrim(pu.getDosen().getNomorIndukDosen());
-            proctorsByExam
-                .computeIfAbsent(idUjian, k -> new LinkedHashMap<>())
-                .put(proctorNidn, new DosenRingkasDTO(proctorNidn, pu.getDosen().getNama()));
-
-            if (targetNidn.equals(proctorNidn)) {
-                lecturerProctoring.add(pu);
-            }
-        }
-
-        Set<Integer> associatedKelasIds = extractKelasIds(
-            kelasRepository.findKelasDosenPadaSemester(targetNidn, activeSemester)
-        );
-        List<Presentasi> semesterPresentations = presentasiRepository.findBySemesterWithDetails(activeSemester);
-
-        List<UjianMengawasItemDTO> semesterExams = new ArrayList<>();
-        List<UjianMengawasItemDTO> myProctoringList = new ArrayList<>();
-
-        for (Ujian ujian : exams) {
-            MataKuliahBuka mkb = ujian.getMataKuliahBuka();
-            MataKuliah mk = mkb != null ? mkb.getMatakuliah() : null;
-            String kodeMatkul = mk != null ? safeTrim(mk.getIdMatkul()) : "-";
-            String namaMatkul = mk != null ? mk.getNama() : "-";
-
-            List<DosenRingkasDTO> pengawasList = new ArrayList<>(
-                proctorsByExam.getOrDefault(ujian.getIdUjian(), Collections.emptyMap()).values()
-            );
-            boolean isAssignedToMe = pengawasList.stream().anyMatch(p -> targetNidn.equals(p.nidn()));
-
-            List<String> conflictDetails = evaluateConflictsInMemory(
-                targetNidn,
-                activeSemester,
-                ujian,
-                associatedKelasIds,
-                lecturerProctoring,
-                semesterPresentations
-            );
-
-            String hari = ujian.getTanggal() != null
-                ? namaHari(ujian.getTanggal().getDayOfWeek().getValue())
-                : "-";
-
-            UjianMengawasItemDTO item = new UjianMengawasItemDTO(
-                ujian.getIdUjian(),
-                kodeMatkul,
-                namaMatkul,
-                ujian.getJenisUjian(),
-                ujian.getTanggal() != null ? ujian.getTanggal().toString() : "",
-                hari,
-                formatTime(ujian.getJamMulai()),
-                formatTime(ujian.getJamSelesai()),
-                ujian.getRuangan(),
-                pengawasList,
-                pengawasList.size(),
-                MAX_PROCTORS_PER_EXAM,
-                isAssignedToMe,
-                !conflictDetails.isEmpty(),
-                conflictDetails
-            );
-
-            semesterExams.add(item);
-            if (isAssignedToMe) {
-                myProctoringList.add(item);
-            }
-        }
+        boolean isSemesterTerbaru = semesterTerbaru.isEmpty() || semesterTerbaru.get().equals(activeSemester);
+        DaftarUjianSemester daftarUjian = susunDaftarUjianSemester(targetNidn, activeSemester);
 
         return new JadwalMengawasResponseDTO(
-            semesterLabel,
+            DosenDashboardService.formatSemesterLabel(activeSemester),
             activeSemester,
             activeSemester,
             isSemesterTerbaru,
             semesterOptions,
-            myProctoringList,
-            semesterExams
+            daftarUjian.pengawasanDosen(),
+            daftarUjian.semuaUjian()
         );
+    }
+
+    private DaftarUjianSemester susunDaftarUjianSemester(String targetNidn, String activeSemester) {
+        List<Ujian> daftarUjian = urutkanUjian(ujianRepository.findBySemesterWithDetails(activeSemester));
+        DataPengawas dataPengawas = kelompokkanPengawas(
+            pengawasUjianRepository.findBySemesterWithDetails(activeSemester), targetNidn
+        );
+        Set<Integer> idKelasDosen = extractKelasIds(
+            kelasRepository.findKelasDosenPadaSemester(targetNidn, activeSemester)
+        );
+        List<Presentasi> presentasiSemester = presentasiRepository.findBySemesterWithDetails(activeSemester);
+
+        List<UjianMengawasItemDTO> semuaUjian = new ArrayList<>();
+        List<UjianMengawasItemDTO> pengawasanDosen = new ArrayList<>();
+        for (Ujian ujian : daftarUjian) {
+            List<DosenRingkasDTO> pengawasList = new ArrayList<>(
+                dataPengawas.pengawasPerUjian().getOrDefault(ujian.getIdUjian(), Collections.emptyMap()).values()
+            );
+            boolean ditugaskanKeSaya = pengawasList.stream().anyMatch(pengawas -> targetNidn.equals(pengawas.nidn()));
+            List<String> daftarKonflik = evaluateConflictsInMemory(
+                targetNidn, activeSemester, ujian, idKelasDosen, dataPengawas.pengawasanDosen(), presentasiSemester
+            );
+
+            UjianMengawasItemDTO jadwalUjian = buatItemUjian(ujian, pengawasList, ditugaskanKeSaya, daftarKonflik);
+            semuaUjian.add(jadwalUjian);
+            if (ditugaskanKeSaya) {
+                pengawasanDosen.add(jadwalUjian);
+            }
+        }
+        return new DaftarUjianSemester(pengawasanDosen, semuaUjian);
     }
 
     public JadwalMengawasActionResponseDTO pilihJadwalMengawas(String nidn, PilihMengawasRequestDTO request) {
@@ -219,22 +164,15 @@ public class JadwalMengawasService {
         Ujian ujian = resolveUjian(request.idUjian());
         ensureSemesterTerbaru(ujian);
         Dosen dosen = resolveDosen(targetNidn, "Data dosen tidak ditemukan.");
+        validasiSlotMengawas(ujian.getIdUjian(), targetNidn);
 
-        if (isDosenAssignedToUjian(ujian.getIdUjian(), targetNidn)) {
-            throw new IllegalArgumentException("Anda sudah terdaftar sebagai pengawas pada ujian ini.");
-        }
-
-        ensureProctorSlotAvailable(ujian.getIdUjian());
-
-        List<String> conflicts = findConflictsForLecturer(targetNidn, ujian);
-        boolean override = Boolean.TRUE.equals(request.override());
-
-        if (!conflicts.isEmpty() && !override) {
+        List<String> daftarKonflik = findConflictsForLecturer(targetNidn, ujian);
+        if (!daftarKonflik.isEmpty() && !Boolean.TRUE.equals(request.override())) {
             return new JadwalMengawasActionResponseDTO(
                 false,
                 true,
                 "Jadwal mengawas bentrok dengan jadwal Anda.",
-                conflicts
+                daftarKonflik
             );
         }
 
@@ -245,6 +183,13 @@ public class JadwalMengawasService {
             "Jadwal Berhasil Disimpan",
             Collections.emptyList()
         );
+    }
+
+    private void validasiSlotMengawas(Integer idUjian, String targetNidn) {
+        if (isDosenAssignedToUjian(idUjian, targetNidn)) {
+            throw new IllegalArgumentException("Anda sudah terdaftar sebagai pengawas pada ujian ini.");
+        }
+        ensureProctorSlotAvailable(idUjian);
     }
 
     public JadwalMengawasActionResponseDTO batalkanJadwalMengawas(String nidn, Integer idUjian) {
@@ -270,10 +215,76 @@ public class JadwalMengawasService {
         );
     }
 
-    /**
-     * Regular weekly lectures are intentionally excluded because classes do not run during exam weeks.
-     * Conflicts are scoped strictly to active-semester exact-date overlaps on exam proctoring and presentations.
-     */
+    private Optional<String> semesterTerbaru(List<SemesterOptionDTO> semesterOptions) {
+        if (semesterOptions.isEmpty()) {
+            return resolveLatestSemesterFallback();
+        }
+        return Optional.of(semesterOptions.get(0).kode());
+    }
+
+    private String tentukanSemesterAktif(String requestedSemester, Optional<String> semesterTerbaru) {
+        if (requestedSemester != null && !requestedSemester.isBlank()) {
+            return requestedSemester.trim();
+        }
+        return semesterTerbaru.orElse(null);
+    }
+
+    private List<Ujian> urutkanUjian(List<Ujian> daftarUjian) {
+        List<Ujian> exams = new ArrayList<>(daftarUjian);
+        exams.sort(
+            Comparator.comparing(Ujian::getTanggal, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(Ujian::getJamMulai, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(Ujian::getIdUjian, Comparator.nullsLast(Comparator.naturalOrder()))
+        );
+        return exams;
+    }
+
+    private DataPengawas kelompokkanPengawas(List<PengawasUjian> semuaPengawas, String targetNidn) {
+        Map<Integer, Map<String, DosenRingkasDTO>> pengawasPerUjian = new HashMap<>();
+        List<PengawasUjian> pengawasanDosen = new ArrayList<>();
+
+        for (PengawasUjian pengawas : semuaPengawas) {
+            if (pengawas.getUjian() == null || pengawas.getDosen() == null) {
+                continue;
+            }
+            String nidnPengawas = safeTrim(pengawas.getDosen().getNomorIndukDosen());
+            pengawasPerUjian
+                .computeIfAbsent(pengawas.getUjian().getIdUjian(), idUjian -> new LinkedHashMap<>())
+                .put(nidnPengawas, new DosenRingkasDTO(nidnPengawas, pengawas.getDosen().getNama()));
+
+            if (targetNidn.equals(nidnPengawas)) {
+                pengawasanDosen.add(pengawas);
+            }
+        }
+        return new DataPengawas(pengawasPerUjian, pengawasanDosen);
+    }
+
+    private UjianMengawasItemDTO buatItemUjian(
+        Ujian ujian,
+        List<DosenRingkasDTO> pengawasList,
+        boolean isAssignedToMe,
+        List<String> conflictDetails
+    ) {
+        MataKuliah mataKuliah = mataKuliahDari(ujian.getMataKuliahBuka());
+        return new UjianMengawasItemDTO(
+            ujian.getIdUjian(),
+            kodeMatkul(mataKuliah),
+            namaMatkul(mataKuliah, "-"),
+            ujian.getJenisUjian(),
+            formatTanggal(ujian.getTanggal()),
+            namaHariDari(ujian.getTanggal()),
+            formatTime(ujian.getJamMulai()),
+            formatTime(ujian.getJamSelesai()),
+            ujian.getRuangan(),
+            pengawasList,
+            pengawasList.size(),
+            MAX_PROCTORS_PER_EXAM,
+            isAssignedToMe,
+            !conflictDetails.isEmpty(),
+            conflictDetails
+        );
+    }
+
     private List<String> findConflictsForLecturer(String nidn, Ujian targetUjian) {
         if (targetUjian == null || targetUjian.getTanggal() == null) {
             return Collections.emptyList();
@@ -281,17 +292,18 @@ public class JadwalMengawasService {
         LocalDate tanggal = targetUjian.getTanggal();
         String activeSemester = resolveSemesterForExam(targetUjian);
 
-        List<PengawasUjian> proctoringCandidates = activeSemester != null
-            ? pengawasUjianRepository.findByDosenAndSemesterWithDetails(nidn, activeSemester)
-            : pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(tanggal, List.of(nidn));
-
-        List<Presentasi> presentasiCandidates = activeSemester != null
-            ? presentasiRepository.findBySemesterWithDetails(activeSemester)
-            : presentasiRepository.findByTanggalWithDetails(tanggal);
-
-        Set<Integer> associatedKelasIds = activeSemester != null
-            ? extractKelasIds(kelasRepository.findKelasDosenPadaSemester(nidn, activeSemester))
-            : Collections.emptySet();
+        List<PengawasUjian> proctoringCandidates;
+        List<Presentasi> presentasiCandidates;
+        Set<Integer> associatedKelasIds;
+        if (activeSemester != null) {
+            proctoringCandidates = pengawasUjianRepository.findByDosenAndSemesterWithDetails(nidn, activeSemester);
+            presentasiCandidates = presentasiRepository.findBySemesterWithDetails(activeSemester);
+            associatedKelasIds = extractKelasIds(kelasRepository.findKelasDosenPadaSemester(nidn, activeSemester));
+        } else {
+            proctoringCandidates = pengawasUjianRepository.findByTanggalAndDosenIdsWithDetails(tanggal, List.of(nidn));
+            presentasiCandidates = presentasiRepository.findByTanggalWithDetails(tanggal);
+            associatedKelasIds = Collections.emptySet();
+        }
 
         return evaluateConflictsInMemory(
             nidn,
@@ -315,74 +327,121 @@ public class JadwalMengawasService {
             return Collections.emptyList();
         }
 
-        LocalDate tanggal = targetUjian.getTanggal();
-        LocalTime mulai = targetUjian.getJamMulai();
-        LocalTime selesai = targetUjian.getJamSelesai();
         List<String> conflicts = new ArrayList<>();
-
         if (proctoringList != null) {
-            for (PengawasUjian pu : proctoringList) {
-                Ujian other = pu.getUjian();
-                if (other == null || other.getTanggal() == null || !tanggal.equals(other.getTanggal())) {
-                    continue;
-                }
-                if (!matchesSemester(other.getMataKuliahBuka(), activeSemester)) {
-                    continue;
-                }
-                if (targetUjian.getIdUjian() != null && targetUjian.getIdUjian().equals(other.getIdUjian())) {
-                    continue;
-                }
-                if (pu.getDosen() != null && !nidn.equals(safeTrim(pu.getDosen().getNomorIndukDosen()))) {
-                    continue;
-                }
-                if (PenjadwalanService.isOverlapping(mulai, selesai, other.getJamMulai(), other.getJamSelesai())) {
-                    MataKuliah mk = other.getMataKuliahBuka() != null
-                        ? other.getMataKuliahBuka().getMatakuliah()
-                        : null;
-                    String kodeMk = mk != null ? safeTrim(mk.getIdMatkul()) : "-";
-                    String namaMk = mk != null ? mk.getNama() : "Ujian";
-                    String desc = "Mengawas " + other.getJenisUjian() + " " + kodeMk + " - " + namaMk
-                        + " (" + other.getTanggal() + ", " + formatTime(other.getJamMulai()) + " - "
-                        + formatTime(other.getJamSelesai()) + ") di " + other.getRuangan();
-                    if (!conflicts.contains(desc)) {
-                        conflicts.add(desc);
-                    }
-                }
+            for (PengawasUjian pengawas : proctoringList) {
+                tambahKonflikPengawasan(conflicts, pengawas, targetUjian, nidn, activeSemester);
             }
         }
-
         if (presentasiList != null) {
-            for (Presentasi p : presentasiList) {
-                if (p.getTanggal() == null || !tanggal.equals(p.getTanggal())) {
-                    continue;
-                }
-                Kelompok kel = p.getKelompok();
-                Kelas k = kel != null ? kel.getKelas() : null;
-                if (k == null || !matchesSemester(k.getMataKuliahBuka(), activeSemester)) {
-                    continue;
-                }
-                if (!isLecturerAssociatedWithPresentation(k, nidn, associatedKelasIds)) {
-                    continue;
-                }
-                if (PenjadwalanService.isOverlapping(mulai, selesai, p.getJamMulai(), p.getJamSelesai())) {
-                    MataKuliah mk = k.getMataKuliahBuka() != null
-                        ? k.getMataKuliahBuka().getMatakuliah()
-                        : null;
-                    String kodeMk = mk != null ? safeTrim(mk.getIdMatkul()) : "-";
-                    String namaMk = mk != null ? mk.getNama() : "Tugas Besar";
-                    short noKel = kel.getNoKelompok() != null ? kel.getNoKelompok() : 1;
-                    String desc = "Presentasi Tugas Besar " + kodeMk + " - " + namaMk
-                        + " (Kelompok " + noKel + ") (" + p.getTanggal() + ", "
-                        + formatTime(p.getJamMulai()) + " - " + formatTime(p.getJamSelesai())
-                        + ") di " + p.getRuangan();
-                    if (!conflicts.contains(desc)) {
-                        conflicts.add(desc);
-                    }
-                }
+            for (Presentasi presentasi : presentasiList) {
+                tambahKonflikPresentasi(conflicts, presentasi, targetUjian, nidn, activeSemester, associatedKelasIds);
             }
         }
-
         return conflicts;
+    }
+
+    private void tambahKonflikPengawasan(
+        List<String> conflicts,
+        PengawasUjian pengawas,
+        Ujian targetUjian,
+        String nidn,
+        String activeSemester
+    ) {
+        Ujian other = pengawas.getUjian();
+        if (other == null || other.getTanggal() == null || !targetUjian.getTanggal().equals(other.getTanggal())) {
+            return;
+        }
+        if (!matchesSemester(other.getMataKuliahBuka(), activeSemester)) {
+            return;
+        }
+        if (targetUjian.getIdUjian() != null && targetUjian.getIdUjian().equals(other.getIdUjian())) {
+            return;
+        }
+        if (pengawas.getDosen() != null && !nidn.equals(safeTrim(pengawas.getDosen().getNomorIndukDosen()))) {
+            return;
+        }
+        if (!PenjadwalanService.isOverlapping(
+            targetUjian.getJamMulai(), targetUjian.getJamSelesai(), other.getJamMulai(), other.getJamSelesai())) {
+            return;
+        }
+
+        MataKuliah mataKuliah = mataKuliahDari(other.getMataKuliahBuka());
+        String deskripsi = "Mengawas " + other.getJenisUjian() + " " + kodeMatkul(mataKuliah)
+            + " - " + namaMatkul(mataKuliah, "Ujian")
+            + " (" + other.getTanggal() + ", " + formatTime(other.getJamMulai()) + " - "
+            + formatTime(other.getJamSelesai()) + ") di " + other.getRuangan();
+        tambahJikaBelumAda(conflicts, deskripsi);
+    }
+
+    private void tambahKonflikPresentasi(
+        List<String> conflicts,
+        Presentasi presentasi,
+        Ujian targetUjian,
+        String nidn,
+        String activeSemester,
+        Set<Integer> associatedKelasIds
+    ) {
+        if (presentasi.getTanggal() == null || !targetUjian.getTanggal().equals(presentasi.getTanggal())) {
+            return;
+        }
+        Kelompok kelompok = presentasi.getKelompok();
+        Kelas kelas = null;
+        if (kelompok != null) {
+            kelas = kelompok.getKelas();
+        }
+        if (kelas == null || !matchesSemester(kelas.getMataKuliahBuka(), activeSemester)) {
+            return;
+        }
+        if (!isLecturerAssociatedWithPresentation(kelas, nidn, associatedKelasIds)) {
+            return;
+        }
+        if (!PenjadwalanService.isOverlapping(
+            targetUjian.getJamMulai(), targetUjian.getJamSelesai(), presentasi.getJamMulai(), presentasi.getJamSelesai())) {
+            return;
+        }
+
+        MataKuliah mataKuliah = mataKuliahDari(kelas.getMataKuliahBuka());
+        String deskripsi = "Presentasi Tugas Besar " + kodeMatkul(mataKuliah)
+            + " - " + namaMatkul(mataKuliah, "Tugas Besar")
+            + " (Kelompok " + nomorKelompok(kelompok) + ") (" + presentasi.getTanggal() + ", "
+            + formatTime(presentasi.getJamMulai()) + " - " + formatTime(presentasi.getJamSelesai())
+            + ") di " + presentasi.getRuangan();
+        tambahJikaBelumAda(conflicts, deskripsi);
+    }
+
+    private static void tambahJikaBelumAda(List<String> conflicts, String deskripsi) {
+        if (!conflicts.contains(deskripsi)) {
+            conflicts.add(deskripsi);
+        }
+    }
+
+    private static short nomorKelompok(Kelompok kelompok) {
+        if (kelompok.getNoKelompok() == null) {
+            return 1;
+        }
+        return kelompok.getNoKelompok();
+    }
+
+    private static MataKuliah mataKuliahDari(MataKuliahBuka mkb) {
+        if (mkb == null) {
+            return null;
+        }
+        return mkb.getMatakuliah();
+    }
+
+    private static String kodeMatkul(MataKuliah mataKuliah) {
+        if (mataKuliah == null) {
+            return "-";
+        }
+        return safeTrim(mataKuliah.getIdMatkul());
+    }
+
+    private static String namaMatkul(MataKuliah mataKuliah, String namaDefault) {
+        if (mataKuliah == null) {
+            return namaDefault;
+        }
+        return mataKuliah.getNama();
     }
 
     private boolean isLecturerAssociatedWithPresentation(Kelas kelas, String nidn, Set<Integer> associatedKelasIds) {
@@ -432,22 +491,20 @@ public class JadwalMengawasService {
 
     private static Set<Integer> extractKelasIds(List<Kelas> kelasList) {
         Set<Integer> ids = new LinkedHashSet<>();
-        if (kelasList != null) {
-            for (Kelas k : kelasList) {
-                if (k != null && k.getIdKelas() != null) {
-                    ids.add(k.getIdKelas());
-                }
+        if (kelasList == null) {
+            return ids;
+        }
+        for (Kelas kelas : kelasList) {
+            if (kelas != null && kelas.getIdKelas() != null) {
+                ids.add(kelas.getIdKelas());
             }
         }
         return ids;
     }
 
     private Ujian resolveUjian(Integer idUjian) {
-        Optional<Ujian> withDetails = ujianRepository.findByIdWithDetails(idUjian);
-        if (withDetails.isPresent()) {
-            return withDetails.get();
-        }
-        return ujianRepository.findById(idUjian)
+        return ujianRepository.findByIdWithDetails(idUjian)
+            .or(() -> ujianRepository.findById(idUjian))
             .orElseThrow(() -> new IllegalArgumentException("Data ujian tidak ditemukan: " + idUjian));
     }
 
@@ -485,10 +542,7 @@ public class JadwalMengawasService {
         List<SemesterOptionDTO> options = SemesterAkademikResolver.toSemesterOptions(
             mataKuliahBukaRepository.findDistinctSemester()
         );
-        if (!options.isEmpty()) {
-            return Optional.of(options.get(0).kode());
-        }
-        return resolveLatestSemesterFallback();
+        return semesterTerbaru(options);
     }
 
     private Optional<String> resolveLatestSemesterFallback() {
@@ -505,14 +559,37 @@ public class JadwalMengawasService {
     }
 
     private static String safeTrim(String value) {
-        return value != null ? value.trim() : "";
+        if (value == null) {
+            return "";
+        }
+        return value.trim();
     }
 
     private static String formatTime(LocalTime time) {
-        return time != null ? time.format(TIME_FMT) : "";
+        if (time == null) {
+            return "";
+        }
+        return time.format(TIME_FMT);
+    }
+
+    private static String formatTanggal(LocalDate tanggal) {
+        if (tanggal == null) {
+            return "";
+        }
+        return tanggal.toString();
+    }
+
+    private static String namaHariDari(LocalDate tanggal) {
+        if (tanggal == null) {
+            return "-";
+        }
+        return namaHari(tanggal.getDayOfWeek().getValue());
     }
 
     private static String namaHari(int hari) {
-        return hari >= 1 && hari <= 7 ? NAMA_HARI[hari] : "-";
+        if (hari < 1 || hari > 7) {
+            return "-";
+        }
+        return NAMA_HARI[hari];
     }
 }

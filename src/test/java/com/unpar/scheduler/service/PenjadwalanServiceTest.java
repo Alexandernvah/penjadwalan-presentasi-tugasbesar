@@ -275,14 +275,12 @@ class PenjadwalanServiceTest {
         when(presentasiRepository.findByKelasIdWithDetails(102)).thenReturn(Collections.emptyList());
         when(anggotaKelompokRepository.findByKelompok_IdKelompok(1)).thenReturn(List.of(akAndi));
 
-        // 1. Without forceOverride -> throws ConflictScheduleException (HTTP 409)
         assertThrows(ConflictScheduleException.class, () ->
             penjadwalanService.simpanPresentasi(new SimpanPresentasiRequestDTO(
                 102, 1, "Ruang 9122", "Ruang 9122", monday.toString(), "08:00", "08:30", 30, null, false, "1975031501"
             ))
         );
 
-        // 2. With forceOverride = true -> succeeds over partial student conflict
         when(presentasiRepository.save(any(Presentasi.class))).thenAnswer(inv -> {
             Presentasi p = inv.getArgument(0);
             p.setIdPresentasi(88);

@@ -384,7 +384,6 @@ class JadwalMengawasServiceTest {
         when(presentasiRepository.findBySemesterWithDetails(SEMESTER)).thenReturn(List.of(presSelasa));
         when(kelasRepository.findKelasDosenPadaSemester(NIDN_BUDI, SEMESTER)).thenReturn(List.of(kelasAsd));
 
-        // 1. override = false -> returns HTTP 409 Conflict with both active-semester conflicts (exam + presentation), ignores older semester
         loginSebagaiDosen(NIDN_BUDI);
         ResponseEntity<JadwalMengawasActionResponseDTO> conflictRes = controller.pilihJadwalMengawas(
             new PilihMengawasRequestDTO(20, false)

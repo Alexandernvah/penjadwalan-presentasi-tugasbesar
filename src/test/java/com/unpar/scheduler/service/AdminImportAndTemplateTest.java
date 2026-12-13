@@ -165,14 +165,18 @@ class AdminImportAndTemplateTest {
         when(mataKuliahBukaRepository.findAllBySemesterIn(any())).thenReturn(List.of(existingMkb));
         when(kelasRepository.findAllWithMatkulBySemesterIn(any())).thenReturn(List.of(kelasDipertahankan, kelasDiganti));
 
-        List<Object> persisted = new ArrayList<>();
+        List<MataKuliahBuka> mkbDibuat = new ArrayList<>();
+        List<Kelas> kelasDibuat = new ArrayList<>();
         doAnswer(inv -> {
             Object entity = inv.getArgument(0);
-            persisted.add(entity);
+            if (entity instanceof MataKuliahBuka mkbBaru) {
+                mkbDibuat.add(mkbBaru);
+            } else if (entity instanceof Kelas kelasBaru) {
+                kelasDibuat.add(kelasBaru);
+            }
             return null;
         }).when(entityManager).persist(any());
 
-        // Kelas baru di semester baru (Ganjil 2026/2027), lengkap dengan pemegang kelas.
         ImportRow rowCreate = new ImportRow(2, Map.of(
             "semesterAkademik", "2627",
             "kode ganjil/genap", "1",
@@ -181,7 +185,7 @@ class AdminImportAndTemplateTest {
             "kodeKelas", "A",
             "nomorIndukPemegangKelas", "1978042002"
         ));
-        // Kelas lama, kolom pemegang kelas kosong: pemegang kelas yang sudah ada tidak boleh hilang.
+
         ImportRow rowKeep = new ImportRow(3, Map.of(
             "semesterAkademik", "2627",
             "kode ganjil/genap", "Genap",
@@ -189,7 +193,6 @@ class AdminImportAndTemplateTest {
             "nomorIndukKoordinator", "1975031501",
             "kodeKelas", "B"
         ));
-        // Kelas lama, kolom pemegang kelas terisi dosen lain: pemegang kelas diganti.
         ImportRow rowChange = new ImportRow(4, Map.of(
             "semesterAkademik", "2627",
             "kode ganjil/genap", "Genap",
@@ -208,19 +211,13 @@ class AdminImportAndTemplateTest {
         assertEquals("1978042002", kelasDipertahankan.getPenanggungJawab().getNomorIndukDosen());
         assertEquals("1978042002", kelasDiganti.getPenanggungJawab().getNomorIndukDosen());
 
-        MataKuliahBuka createdMkb = persisted.stream()
-            .filter(MataKuliahBuka.class::isInstance)
-            .map(MataKuliahBuka.class::cast)
-            .findFirst()
-            .orElseThrow();
+        MataKuliahBuka createdMkb = mkbDibuat.stream().findFirst().orElseThrow();
+
         assertEquals("26271", createdMkb.getSemesterAkademik());
         assertEquals("1975031501", createdMkb.getKoordinator().getNomorIndukDosen());
 
-        Kelas createdKelas = persisted.stream()
-            .filter(Kelas.class::isInstance)
-            .map(Kelas.class::cast)
-            .findFirst()
-            .orElseThrow();
+        Kelas createdKelas = kelasDibuat.stream().findFirst().orElseThrow();
+
         assertEquals("A", createdKelas.getKodeKelas());
         assertEquals("1978042002", createdKelas.getPenanggungJawab().getNomorIndukDosen());
     }
@@ -286,7 +283,6 @@ class AdminImportAndTemplateTest {
         when(dosenRepository.findAllById(any())).thenReturn(List.of(dosenBudi));
         when(mataKuliahRepository.findAllById(any())).thenReturn(List.of());
 
-        // Kode belum ada di master: ditolak, walaupun nama dan SKS diisi lengkap (tidak ada auto-daftar lagi).
         ImportException unknownCourse = assertThrows(
             ImportException.class,
             () -> handler.proses(List.of(new ImportRow(2, Map.of(
@@ -303,7 +299,6 @@ class AdminImportAndTemplateTest {
         assertEquals(List.of("idMatkul"), unknownCourse.getErrors().stream().map(ImportErrorDTO::kolom).toList());
         verify(entityManager, never()).persist(any());
 
-        // Kode ada di master: nama/SKS pada sheet (beda huruf, bahkan angka tidak valid) diabaikan sepenuhnya.
         when(mataKuliahRepository.findAllById(any())).thenReturn(List.of(mk));
         when(mataKuliahBukaRepository.findAllBySemesterIn(any())).thenReturn(List.of());
         when(kelasRepository.findAllWithMatkulBySemesterIn(any())).thenReturn(List.of());
@@ -341,9 +336,11 @@ class AdminImportAndTemplateTest {
         when(mataKuliahBukaRepository.findAllBySemesterIn(any())).thenReturn(List.of(mkb));
         when(kelasRepository.findAllWithMatkulBySemesterIn(any())).thenReturn(List.of(tanpaPemegang, denganPemegang));
 
-        List<Object> persisted = new ArrayList<>();
+        List<Kelas> kelasDibuat = new ArrayList<>();
         doAnswer(inv -> {
-            persisted.add(inv.getArgument(0));
+            if (inv.getArgument(0) instanceof Kelas kelasBaru) {
+                kelasDibuat.add(kelasBaru);
+            }
             return null;
         }).when(entityManager).persist(any());
 
@@ -360,7 +357,7 @@ class AdminImportAndTemplateTest {
         assertEquals(1, result.dibuat());
         assertEquals(1, result.diperbarui());
         assertEquals(1, result.tidakBerubah());
-        Kelas dibuat = persisted.stream().filter(Kelas.class::isInstance).map(Kelas.class::cast).findFirst().orElseThrow();
+        Kelas dibuat = kelasDibuat.stream().findFirst().orElseThrow();
         assertEquals("A", dibuat.getKodeKelas());
         assertEquals("1975031501", dibuat.getPenanggungJawab().getNomorIndukDosen());
         assertEquals("1975031501", tanpaPemegang.getPenanggungJawab().getNomorIndukDosen());
